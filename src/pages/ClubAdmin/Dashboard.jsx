@@ -24,7 +24,7 @@ const ClubDashboard = () => {
     const navigate = useNavigate();
     const location = useLocation();
     const { user } = useAuth();
-    const { hasUnread } = useUnreadMessages(true);
+    const { hasUnread, unreadCount } = useUnreadMessages(true);
     const isRoot = location.pathname === '/club' || location.pathname === '/club/';
     const [clubName, setClubName] = useState('');
     const [stats, setStats] = useState({ athletes: 0, events: 0 });
@@ -279,7 +279,7 @@ const ClubDashboard = () => {
  
             <div className="dashboard-content-area">
                 <Routes>
-                    <Route index element={<DashboardMenu navigate={navigate} stats={stats} recentActivity={recentActivity} user={user} pagoAfiliacionAlDia={pagoAfiliacionAlDia} hasUnreadMessages={hasUnread} />} />
+                    <Route index element={<DashboardMenu navigate={navigate} stats={stats} recentActivity={recentActivity} user={user} pagoAfiliacionAlDia={pagoAfiliacionAlDia} hasUnreadMessages={hasUnread} unreadMessagesCount={unreadCount} />} />
                     <Route path="atletas" element={<AtletasSection pagoAfiliacionAlDia={pagoAfiliacionAlDia} />} />
                     <Route path="eventos" element={<EventosSection pagoAfiliacionAlDia={pagoAfiliacionAlDia} />} />
                     <Route path="controles" element={<ControlesSection />} />
@@ -296,7 +296,7 @@ const ClubDashboard = () => {
     );
 };
 
-const DashboardMenu = ({ navigate, stats, recentActivity, user, pagoAfiliacionAlDia, hasUnreadMessages }) => (
+const DashboardMenu = ({ navigate, stats, recentActivity, user, pagoAfiliacionAlDia, hasUnreadMessages, unreadMessagesCount = 0 }) => (
     <div className="dashboard-menu-container fade-in">
         <div className="dashboard-grid mb-xl">
             <div className="dashboard-card glass-effect clickable" onClick={() => navigate('atletas')}>
@@ -341,7 +341,11 @@ const DashboardMenu = ({ navigate, stats, recentActivity, user, pagoAfiliacionAl
             <div className="dashboard-card glass-effect clickable" onClick={() => navigate('mensajes')}>
                 <div className="card-icon card-icon-with-dot" style={{ color: '#60a5fa' }}>
                     <Mail size={40} />
-                    {hasUnreadMessages && <span className="card-unread-dot" aria-label="Mensajes sin leer" />}
+                    {hasUnreadMessages && unreadMessagesCount > 0 && (
+                        <span className="card-unread-dot" aria-label={`${unreadMessagesCount} mensajes sin leer`}>
+                            {unreadMessagesCount > 99 ? '99+' : unreadMessagesCount}
+                        </span>
+                    )}
                 </div>
                 <h3>Mensajes</h3>
                 <p className="card-label">Comunicación con la federación</p>

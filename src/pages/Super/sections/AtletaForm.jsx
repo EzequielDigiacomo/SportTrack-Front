@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Save, CheckCircle, XCircle, Loader2, AlertCircle } from 'lucide-react';
 import FederacionService from '../../../services/FederacionService';
 import ConfirmDialog from '../../../components/Common/ConfirmDialog';
+import useDocumentoCheck from '../../../hooks/useDocumentoCheck';
 import { getClubFederationId, pick } from '../../../utils/apiHelpers';
 
 const SEXO_OPTIONS = [
@@ -19,6 +20,7 @@ const AtletaForm = ({
     onChange, 
     saving, 
     isEditing,
+    editingAtletaId = null,
     hideClubSelect = false,
     scopeFedId = null,
     showFederationSelect = false,
@@ -28,9 +30,13 @@ const AtletaForm = ({
     const today = new Date().toISOString().split('T')[0];
     const [federacionesList, setFederacionesList] = useState(federaciones);
     const [invalidFields, setInvalidFields] = useState([]);
-    const [missingAlert, setMissingAlert] = useState({ isOpen: false, message: '' });
+    const [missingAlert, setMissingAlert] = useState({ isOpen: false, title: 'Faltan datos', message: '' });
     const effectiveFedId = initialData.federacionId || scopeFedId || '';
     const clubRequired = showClubSelect && !hideClubSelect;
+    const dniValue = initialData.dni || initialData.documento || '';
+    const docCheck = useDocumentoCheck(dniValue, {
+        excludeId: isEditing ? editingAtletaId : null,
+    });
 
     const markValid = (name) => {
         setInvalidFields((prev) => prev.filter((f) => f !== name));
@@ -52,14 +58,25 @@ const AtletaForm = ({
         return missing;
     };
 
-    const handleFormSubmit = (e) => {
+    const handleFormSubmit = async (e) => {
         e.preventDefault();
         const missing = collectMissingFields();
         if (missing.length) {
             setInvalidFields(missing.map((f) => f.id));
             setMissingAlert({
                 isOpen: true,
+                title: 'Faltan datos',
                 message: `Completá estos datos para continuar:\n\n${missing.map((f) => `• ${f.label}`).join('\n')}`,
+            });
+            return;
+        }
+        const docResult = await docCheck.verifyNow(dniValue);
+        if (docResult && (docResult.status === 'duplicate' || docResult.status === 'blocked')) {
+            setInvalidFields((prev) => (prev.includes('dni') ? prev : [...prev, 'dni']));
+            setMissingAlert({
+                isOpen: true,
+                title: 'Documento repetido',
+                message: docResult.message,
             });
             return;
         }
@@ -132,13 +149,39 @@ const AtletaForm = ({
                             <div className="form-group">
                                 <label>DNI / Cédula / Documento *</label>
                                 <input 
-                                    className={fieldClass('admin-input', 'dni')}
+                                    className={`${fieldClass('admin-input', 'dni')}${docCheck.isTaken ? ' field-invalid' : (docCheck.isAvailable ? ' field-valid' : '')}`}
                                     type="text" 
                                     name="dni"
-                                    value={initialData.dni || initialData.documento || ''} 
-                                    onChange={(e) => { handleChange('dni', e.target.value); onChange('documento', e.target.value); }} 
+                                    value={dniValue} 
+                                    onChange={(e) => {
+                                        const sanitized = e.target.value.replace(/[\s.]/g, '');
+                                        handleChange('dni', sanitized);
+                                        onChange('documento', sanitized);
+                                    }} 
                                 />
-                                {isInvalid('dni') && <span className="field-invalid-hint">Completá el documento</span>}
+                                {isInvalid('dni') && !docCheck.isTaken && (
+                                    <span className="field-invalid-hint">Completá el documento</span>
+                                )}
+                                {docCheck.isChecking && (
+                                    <span className="doc-check-status doc-check-checking">
+                                        <Loader2 size={13} className="doc-check-spin" /> {docCheck.message}
+                                    </span>
+                                )}
+                                {docCheck.isAvailable && (
+                                    <span className="doc-check-status doc-check-available">
+                                        <CheckCircle size={13} /> {docCheck.message}
+                                    </span>
+                                )}
+                                {docCheck.isTaken && (
+                                    <span className="doc-check-status doc-check-duplicate" role="alert">
+                                        <XCircle size={13} /> {docCheck.message}
+                                    </span>
+                                )}
+                                {docCheck.status === 'error' && (
+                                    <span className="doc-check-status doc-check-error">
+                                        <AlertCircle size={13} /> {docCheck.message}
+                                    </span>
+                                )}
                             </div>
                             <div className="form-group">
                                 <label>Sexo</label>
@@ -293,7 +336,7 @@ const AtletaForm = ({
 
                     <div className="form-footer-actions">
                         <button type="button" className="btn-admin-secondary" onClick={onCancel}>Cancelar</button>
-                        <button type="submit" className="btn-admin-primary" disabled={saving}>
+                        <button type="submit" className="btn-admin-primary" disabled={saving || docCheck.isTaken}>
                             <Save size={18} /> {saving ? 'Guardando...' : (isEditing ? 'Actualizar Atleta' : 'Registrar Atleta')}
                         </button>
                     </div>
@@ -301,9 +344,9 @@ const AtletaForm = ({
             </div>
             <ConfirmDialog
                 isOpen={missingAlert.isOpen}
-                onClose={() => setMissingAlert({ isOpen: false, message: '' })}
-                onConfirm={() => setMissingAlert({ isOpen: false, message: '' })}
-                title="Faltan datos"
+                onClose={() => setMissingAlert({ isOpen: false, title: 'Faltan datos', message: '' })}
+                onConfirm={() => setMissingAlert({ isOpen: false, title: 'Faltan datos', message: '' })}
+                title={missingAlert.title || 'Faltan datos'}
                 message={missingAlert.message}
                 type="warning"
                 confirmText="Entendido"

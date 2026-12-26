@@ -44,7 +44,7 @@ export const ADMIN_NAV_ITEMS = [
     { id: 'soporte', path: 'soporte', icon: <TerminalIcon size={20} />, label: 'Auditoría / Logs', isSupport: true },
 ];
 
-export const filterAdminNavItems = (user, { hasUnread = false } = {}) => {
+export const filterAdminNavItems = (user, { hasUnread = false, unreadCount = 0 } = {}) => {
     const role = user?.rol?.trim().toLowerCase();
     const isSuper = role === 'superadmin' || user?.username === 'soporte_tecnico';
     const plan = extractPlanFromUser(user);
@@ -69,7 +69,7 @@ export const filterAdminNavItems = (user, { hasUnread = false } = {}) => {
         return true;
     }).map((item) => (
         item.id === 'mensajes'
-            ? { ...item, showDot: hasUnread }
+            ? { ...item, showDot: hasUnread, unreadCount }
             : item
     ));
 };

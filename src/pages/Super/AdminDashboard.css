@@ -380,14 +380,23 @@
 
 .nav-unread-dot {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+    top: -6px;
+    right: -7px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
     background: #ef4444;
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     box-shadow: 0 0 0 2px var(--color-bg-secondary, #0f172a);
     pointer-events: none;
+    box-sizing: border-box;
 }
 
 .sidebar-logout {

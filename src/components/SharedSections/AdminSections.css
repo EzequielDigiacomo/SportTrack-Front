@@ -698,11 +698,59 @@ form:invalid button[type="submit"] {
     box-shadow: 0 0 0 1px rgba(var(--color-error-rgb), 0.35);
 }
 
+.admin-input.field-valid {
+    border-color: #22c55e !important;
+    box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.3);
+}
+
 .field-invalid-hint {
     display: block;
     margin-top: 0.35rem;
     font-size: 0.75rem;
     color: var(--color-error);
+}
+
+.doc-check-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    font-weight: 500;
+}
+
+.doc-check-status svg {
+    flex-shrink: 0;
+}
+
+.doc-check-checking {
+    color: var(--color-text-secondary);
+}
+
+.doc-check-available {
+    color: #4ade80;
+}
+
+.doc-check-duplicate {
+    color: var(--color-error);
+}
+
+.doc-check-error {
+    color: #fbbf24;
+}
+
+.doc-check-spin {
+    animation: docCheckSpin 0.9s linear infinite;
+}
+
+@keyframes docCheckSpin {
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .chip.inactive {

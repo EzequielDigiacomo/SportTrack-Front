@@ -257,6 +257,7 @@ const AtletasSection = ({ pagoAfiliacionAlDia = true }) => {
                     initialData={form}
                     saving={saving}
                     isEditing={view === 'editar'}
+                    editingAtletaId={view === 'editar' ? selectedAtleta?.id : null}
                     onCancel={() => setView('lista')}
                     onSubmit={handleSubmit}
                     onChange={handleFieldChange}

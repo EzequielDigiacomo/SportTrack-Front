@@ -28,12 +28,12 @@ const JudgesLayout = ({ children }) => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    const { hasUnread } = useUnreadMessages(true);
+    const { hasUnread, unreadCount } = useUnreadMessages(true);
     const roleStr = (user?.rol || user?.Rol || user?.role || '').toLowerCase();
     const isSuper = roleStr === 'superadmin' || user?.username === 'soporte_tecnico';
     const isAdmin = roleStr.includes('admin');
     const canSeeSidebar = isAdmin;
-    const filteredNavItems = filterAdminNavItems(user, { hasUnread });
+    const filteredNavItems = filterAdminNavItems(user, { hasUnread, unreadCount });
 
     const [isMobile, setIsMobile] = useState(
         () => typeof window !== 'undefined' && window.innerWidth <= 768

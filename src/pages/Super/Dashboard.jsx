@@ -42,7 +42,7 @@ const SuperDashboard = () => {
     const navigate = useNavigate();
     const role = user?.rol?.trim().toLowerCase();
     const isSuper = role === 'superadmin' || user?.username === 'soporte_tecnico';
-    const { hasUnread } = useUnreadMessages(true);
+    const { hasUnread, unreadCount } = useUnreadMessages(true);
     const [isMobile, setIsMobile] = useState(
         () => typeof window !== 'undefined' && window.innerWidth <= 768
     );
@@ -106,7 +106,7 @@ const SuperDashboard = () => {
         if (window.innerWidth <= 768) setIsSidebarOpen(false);
     };
 
-    const filteredNavItems = filterAdminNavItems(user, { hasUnread });
+    const filteredNavItems = filterAdminNavItems(user, { hasUnread, unreadCount });
 
     useEffect(() => {
         const onResize = () => {

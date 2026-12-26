@@ -85,7 +85,14 @@ const AdminSidebar = ({
                     >
                         <span className="nav-icon nav-icon-with-dot">
                             {item.icon}
-                            {item.showDot && <span className="nav-unread-dot" aria-label="Mensajes sin leer" />}
+                            {item.showDot && item.unreadCount > 0 && (
+                                <span
+                                    className="nav-unread-dot"
+                                    aria-label={`${item.unreadCount} mensajes sin leer`}
+                                >
+                                    {item.unreadCount > 99 ? '99+' : item.unreadCount}
+                                </span>
+                            )}
                         </span>
                         <span className="nav-label">{item.label}</span>
                     </NavLink>

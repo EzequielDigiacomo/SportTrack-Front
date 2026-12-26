@@ -402,6 +402,7 @@ const GestionAtletasSection = () => {
                     showClubSelect={showClubInForm}
                     saving={saving}
                     isEditing={view === 'editar'}
+                    editingAtletaId={view === 'editar' ? selectedAtleta?.id : null}
                     onCancel={() => setView('lista')}
                     onSubmit={handleSubmit}
                     onChange={handleFieldChange}
