@@ -165,7 +165,12 @@ const GestionEventosSection = () => {
                 );
             }
 
-            setEventos(filtered);
+            setEventos([...filtered].sort((a, b) => {
+                const fechaA = new Date(a.fechaCreacion || a.FechaCreacion || 0).getTime();
+                const fechaB = new Date(b.fechaCreacion || b.FechaCreacion || 0).getTime();
+                if (fechaB !== fechaA) return fechaB - fechaA;
+                return (b.id ?? b.Id ?? 0) - (a.id ?? a.Id ?? 0);
+            }));
         } catch (e) {
             showAlert('error', 'Error al cargar eventos');
         } finally {

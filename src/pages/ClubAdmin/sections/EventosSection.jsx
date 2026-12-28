@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, MapPin, Search, ListFilter, ClipboardList, Lock, Unlock } from 'lucide-react';
 import EventoService from '../../../services/EventoService';
 import InscripcionAtletaModal from './InscripcionAtletaModal';
+import { areInscripcionesAbiertas } from '../../../utils/inscripcionUtils';
 import '../../../components/SharedSections/AdminSections.css';
 import './Sections.css';
 
@@ -90,8 +91,8 @@ const EventosSection = ({ pagoAfiliacionAlDia = true }) => {
                                         </span>
                                         <span className="evento-native-badges">
                                             {estadoBadge(ev.estado)}
-                                            <span className={`inscripciones-tag ${ev.inscripcionesAbiertas ? 'open' : 'closed'}`}>
-                                                {ev.inscripcionesAbiertas ? <><Unlock size={12} /> Abiertas</> : <><Lock size={12} /> Cerradas</>}
+                                            <span className={`inscripciones-tag ${areInscripcionesAbiertas(ev) ? 'open' : 'closed'}`}>
+                                                {areInscripcionesAbiertas(ev) ? <><Unlock size={12} /> Abiertas</> : <><Lock size={12} /> Cerradas</>}
                                             </span>
                                         </span>
                                     </div>
@@ -124,9 +125,11 @@ const EventosSection = ({ pagoAfiliacionAlDia = true }) => {
 
                     {/* VISTA DESKTOP: Grilla original */}
                     <div className="eventos-grid eventos-desktop-table">
-                        {eventos.map(evento => (
+                        {eventos.map(evento => {
+                            const abiertas = areInscripcionesAbiertas(evento);
+                            return (
                             <div key={evento.id} className="evento-card glass-effect animate-card">
-                                <div className="evento-badge">Abierto</div>
+                                <div className={`evento-badge ${abiertas ? 'open' : 'closed'}`}>{abiertas ? 'Abierto' : 'Cerrado'}</div>
                                 <h3>{evento.nombre}</h3>
                                 <p className="evento-date"><Calendar size={14} style={{marginRight: '6px'}} /> {new Date(evento.fecha).toLocaleDateString()}</p>
                                 <p className="evento-location"><MapPin size={14} style={{marginRight: '6px'}} /> {evento.ubicacion}</p>
@@ -152,7 +155,8 @@ const EventosSection = ({ pagoAfiliacionAlDia = true }) => {
                                     </button>
                                 </div>
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </>
             ) : (

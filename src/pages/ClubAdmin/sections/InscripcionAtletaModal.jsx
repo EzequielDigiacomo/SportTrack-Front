@@ -107,12 +107,15 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                 ]);
                 setPruebasHabilitadas(pruebas);
                 const list = Array.isArray(atletas) ? atletas : [];
+                const clubDelAtleta = (a) => Number(
+                    a.clubId ?? a.ClubId ?? a.idClub ?? a.club?.id ?? a.club?.idClub ?? 0
+                );
                 const conClub = modoAdmin
-                    ? list.filter((a) => {
-                        const cid = a.clubId ?? a.ClubId ?? a.idClub ?? a.club?.id ?? a.club?.idClub;
-                        return cid != null && Number(cid) > 0;
-                    })
-                    : list;
+                    ? list.filter((a) => clubDelAtleta(a) > 0)
+                    : list.filter((a) => {
+                        const cid = clubDelAtleta(a);
+                        return cid === 0 || cid === Number(clubId);
+                    });
                 setAtletasClub(conClub);
                 await loadInscripcionesClub();
             } catch (e) {
@@ -282,6 +285,66 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
     const botesDisponibles = Math.max(0, botesMaximosPosibles - inscripcionesActualesCount);
     const maxAtletasPermitidos = botesDisponibles * maxRequired;
 
+    const atletaYaInscripto = (atleta) => getInscripcionesPruebaActual().some((insc) =>
+        (insc.participanteId === atleta.id) ||
+        (insc.tripulantes?.some((t) => t.participanteId === atleta.id))
+    );
+
+    const evaluarAtletaParaPrueba = (atleta) => {
+        const catPrueba = selectedPrueba?.prueba?.categoria;
+        const esK4 = getMaxTripulantes(selectedPrueba?.prueba?.bote?.tipo) === 4;
+        let { esElegible, razonNoElegible } = evaluarElegibilidadAtleta({
+            evento,
+            catPrueba,
+            atleta,
+        });
+        let esRefuerzoK4 = false;
+
+        if (!esElegible && evento.permitirCompletarK4 && esK4) {
+            const catRefuerzoId = (catPrueba?.id === 7 || catPrueba?.id === 6) ? 5 : (catPrueba?.id === 5 ? 4 : null);
+            if (atleta.categoriaId === catRefuerzoId) {
+                const baseAthletes = selectedAtletas.filter((a) =>
+                    atletaCalificaBaseSenior({ evento, catPrueba, atleta: a })
+                    || (
+                        (a.edad >= (catPrueba?.edadMin || 0))
+                        && (a.edad <= (catPrueba?.edadMax || 99))
+                    )
+                );
+                const currentRefuerzos = selectedAtletas.filter((a) => a.categoriaId === catRefuerzoId);
+                const yaSeleccionado = selectedAtletas.find((a) => a.id === atleta.id);
+                if ((baseAthletes.length === 3 && currentRefuerzos.length === 0) || yaSeleccionado) {
+                    esElegible = true;
+                    esRefuerzoK4 = true;
+                    razonNoElegible = '';
+                } else if (baseAthletes.length < 3) {
+                    razonNoElegible = 'Faltan 3 de la cat. base';
+                } else {
+                    razonNoElegible = 'Ya hay un refuerzo';
+                }
+            }
+        }
+
+        const sexoPruebaId = selectedPrueba?.prueba?.sexoId || selectedPrueba?.prueba?.sexo?.id;
+        if (sexoPruebaId && sexoPruebaId !== 3 && atleta.sexoId !== sexoPruebaId) {
+            esElegible = false;
+            esRefuerzoK4 = false;
+            razonNoElegible = 'Sexo no admitido';
+        }
+
+        return { esElegible, razonNoElegible, esRefuerzoK4 };
+    };
+
+    const atletasVisibles = !selectedPrueba ? [] : atletasClub.filter((atleta) => {
+        if (!matchesSearch(
+            athleteSearch,
+            atleta.nombre ?? atleta.Nombre,
+            atleta.apellido ?? atleta.Apellido,
+            atleta.dni ?? atleta.Dni,
+        )) return false;
+        if (atletaYaInscripto(atleta)) return true;
+        return evaluarAtletaParaPrueba(atleta).esElegible;
+    });
+
     return (
         <div className="admin-modal-overlay">
             <div className="inscripcion-modal glass-effect fade-in">
@@ -380,7 +443,7 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
 
                     <div className="atletas-selector">
                         <div className="flex-between mb-sm">
-                            <h4>2. Seleccionar Atletas {selectedPrueba && `(Máx: ${maxAtletasPermitidos})`}</h4>
+                            <h4>2. Seleccionar Atletas</h4>
                             <div className="flex-gap-sm">
                                 {evento.limitacionBotesAB && botesDisponibles === 0 && <span className="badge-deadline danger">⚠️ límite A y B alcanzado</span>}
                                 {inscripcionesCerradas && <span className="badge-deadline">Inscripciones Cerradas</span>}
@@ -453,66 +516,9 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                                         style={{ width: '100%' }}
                                     />
                                 </div>
-                                {atletasClub
-                                    .filter((atleta) =>
-                                        matchesSearch(
-                                            athleteSearch,
-                                            atleta.nombre ?? atleta.Nombre,
-                                            atleta.apellido ?? atleta.Apellido,
-                                            atleta.dni ?? atleta.Dni,
-                                        )
-                                    )
-                                    .map(atleta => {
-                                    const isAlreadyRegistered = getInscripcionesPruebaActual().some(insc => 
-                                        (insc.participanteId === atleta.id) || 
-                                        (insc.tripulantes?.some(t => t.participanteId === atleta.id))
-                                    );
-
-                                    // LÓGICA DE ELEGIBILIDAD SEGÚN REGLAS DEL EVENTO
-                                    const catPrueba = selectedPrueba.prueba.categoria;
-                                    const esK4 = getMaxTripulantes(selectedPrueba.prueba.bote?.tipo) === 4;
-                                    
-                                    let { esElegible, razonNoElegible } = evaluarElegibilidadAtleta({
-                                        evento,
-                                        catPrueba,
-                                        atleta,
-                                    });
-                                    let esRefuerzoK4 = false;
-
-                                    // Regla Extra: Refuerzo K4 (solo si no califica por reglas normales)
-                                    if (!esElegible && evento.permitirCompletarK4 && esK4) {
-                                        const catRefuerzoId = (catPrueba.id === 7 || catPrueba.id === 6) ? 5 : (catPrueba.id === 5 ? 4 : null);
-                                        
-                                        if (atleta.categoriaId === catRefuerzoId) {
-                                            const baseAthletes = selectedAtletas.filter(a =>
-                                                atletaCalificaBaseSenior({ evento, catPrueba, atleta: a })
-                                                || (
-                                                    (a.edad >= (catPrueba.edadMin || 0))
-                                                    && (a.edad <= (catPrueba.edadMax || 99))
-                                                )
-                                            );
-                                            const currentRefuerzos = selectedAtletas.filter(a => a.categoriaId === catRefuerzoId);
-
-                                            const yaSeleccionado = selectedAtletas.find(a => a.id === atleta.id);
-                                            if ((baseAthletes.length === 3 && currentRefuerzos.length === 0) || yaSeleccionado) {
-                                                esElegible = true;
-                                                esRefuerzoK4 = true;
-                                                razonNoElegible = '';
-                                            } else if (baseAthletes.length < 3) {
-                                                razonNoElegible = 'Faltan 3 de la cat. base';
-                                            } else {
-                                                razonNoElegible = 'Ya hay un refuerzo';
-                                            }
-                                        }
-                                    }
-
-                                    // 5. Validación de Sexo estricta según la Prueba (No por categoría)
-                                    const sexoPruebaId = selectedPrueba.prueba.sexoId || selectedPrueba.prueba.sexo?.id;
-                                    // 3 es "Mixto" asumiendo que 1 es Masc, 2 es Fem. Si es distinto de 3, debe coincidir exacto.
-                                    if (sexoPruebaId && sexoPruebaId !== 3 && atleta.sexoId !== sexoPruebaId) {
-                                        esElegible = false;
-                                        razonNoElegible = "Sexo no admitido";
-                                    }
+                                {atletasVisibles.map(atleta => {
+                                    const isAlreadyRegistered = atletaYaInscripto(atleta);
+                                    const { esElegible, razonNoElegible, esRefuerzoK4 } = evaluarAtletaParaPrueba(atleta);
                                     const yaSeleccionado = selectedAtletas.find(a => a.id === atleta.id);
                                     
                                     // Límite alcanzado dinámicamente si los seleccionados ya llenan el cupo disponible
@@ -548,33 +554,11 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                                         </div>
                                     );
                                 })}
-                                {selectedPrueba && (() => {
-                                    const catPrueba = selectedPrueba.prueba?.categoria;
-                                    const sexoPruebaId = selectedPrueba.prueba?.sexoId || selectedPrueba.prueba?.sexo?.id;
-                                    const noElegibles = atletasClub.filter((atleta) => {
-                                        if (!matchesSearch(
-                                            athleteSearch,
-                                            atleta.nombre ?? atleta.Nombre,
-                                            atleta.apellido ?? atleta.Apellido,
-                                            atleta.dni ?? atleta.Dni,
-                                        )) return false;
-                                        let { esElegible } = evaluarElegibilidadAtleta({ evento, catPrueba, atleta });
-                                        if (sexoPruebaId && sexoPruebaId !== 3 && atleta.sexoId !== sexoPruebaId) {
-                                            esElegible = false;
-                                        }
-                                        const already = getInscripcionesPruebaActual().some(insc =>
-                                            (insc.participanteId === atleta.id) ||
-                                            (insc.tripulantes?.some(t => t.participanteId === atleta.id))
-                                        );
-                                        return !esElegible && !already;
-                                    }).length;
-                                    if (noElegibles <= 0) return null;
-                                    return (
-                                        <p className="hint-text" style={{ marginTop: '0.75rem' }}>
-                                            {noElegibles} atleta(s) del club no califican para esta prueba (edad/sexo). Quedan marcados y no se pueden seleccionar.
-                                        </p>
-                                    );
-                                })()}
+                                {selectedPrueba && atletasVisibles.length === 0 && (
+                                    <p className="hint-text" style={{ marginTop: '0.75rem' }}>
+                                        No hay atletas de tu club en el rango de edad de esta categoría.
+                                    </p>
+                                )}
                                 </>
                             )}
                         </div>
