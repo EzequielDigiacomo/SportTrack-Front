@@ -70,6 +70,62 @@
     letter-spacing: 0.03em;
 }
 
+.cronograma-auto-ajuste {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1rem 1.1rem;
+    border-radius: 12px;
+}
+
+.cronograma-auto-ajuste-campos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    align-items: flex-end;
+}
+
+.cronograma-auto-ajuste label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    color: var(--color-text-dim, #94a3b8);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.cronograma-auto-ajuste button {
+    min-height: 38px;
+}
+
+.cronograma-auto-ajuste input {
+    min-width: 140px;
+    background: var(--color-bg-secondary, #0f172a);
+    color: var(--color-text-primary, #e5e7eb);
+    border: 1px solid var(--color-surface-hover);
+    border-radius: 8px;
+    padding: 0.45rem 0.55rem;
+    font: inherit;
+    text-transform: none;
+    font-weight: 500;
+}
+
+.cronograma-auto-ajuste-cierre {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+}
+
+.cronograma-auto-ajuste-cierre.ok {
+    color: #86efac;
+}
+
+.cronograma-auto-ajuste-cierre.warn {
+    color: #fbbf24;
+}
+
 .cronograma-auto-orden select {
     min-width: 140px;
     background: var(--color-bg-secondary, #0f172a);

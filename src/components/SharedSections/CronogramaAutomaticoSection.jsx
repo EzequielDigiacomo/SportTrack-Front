@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { CategoriaService, BoteService, DistanciaService, PruebaService } from '../../services/ConfigService';
+import EventoService from '../../services/EventoService';
 import { getUserFacingError } from '../../utils/userFacingError';
 import {
     ajustarSeriesPorInscriptos,
@@ -54,16 +55,33 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
     const [mensaje, setMensaje] = useState('');
     const [error, setError] = useState('');
     const [seleccionadas, setSeleccionadas] = useState([]);
+    const [horaInicioAjuste, setHoraInicioAjuste] = useState(configDesdeEvento(evento).horaInicio);
+    const [gapAjuste, setGapAjuste] = useState(String(configDesdeEvento(evento).gapEntrePruebas));
+    const [horaAplicada, setHoraAplicada] = useState(configDesdeEvento(evento).horaInicio);
+    const [gapAplicado, setGapAplicado] = useState(configDesdeEvento(evento).gapEntrePruebas);
 
-    const config = useMemo(() => configDesdeEvento(evento), [evento]);
+    const eventoAjustado = useMemo(() => ({
+        ...evento,
+        horaInicioEvento: horaAplicada,
+        HoraInicioEvento: horaAplicada,
+        gapEntrePruebas: gapAplicado,
+        GapEntrePruebas: gapAplicado,
+    }), [evento, horaAplicada, gapAplicado]);
+    const ajustePendiente = horaInicioAjuste !== horaAplicada || Number(gapAjuste) !== Number(gapAplicado);
+    const config = useMemo(() => configDesdeEvento(eventoAjustado), [eventoAjustado]);
     const usaCatalogoCompleto = !String(evento?.categoriasHabilitadas || evento?.CategoriasHabilitadas || '').trim()
         || !String(evento?.botesHabilitados || evento?.BotesHabilitados || '').trim()
         || !String(evento?.distanciasHabilitadas || evento?.DistanciasHabilitadas || '').trim();
 
     const avisos = useMemo(
-        () => validarCronograma(pruebas, evento, catalogos),
-        [pruebas, evento, catalogos]
+        () => validarCronograma(pruebas, eventoAjustado, catalogos),
+        [pruebas, eventoAjustado, catalogos]
     );
+
+    const ultimaSalida = useMemo(() => {
+        if (!pruebas.length) return null;
+        return [...pruebas].sort((a, b) => `${a.fecha}T${a.hora}`.localeCompare(`${b.fecha}T${b.hora}`)).at(-1);
+    }, [pruebas]);
 
     const cantidadAvisos = Object.values(avisos).reduce((n, lista) => n + lista.length, 0);
     const cantidadPruebas = useMemo(() => new Set(pruebas.map((p) => clavePrueba(p))).size, [pruebas]);
@@ -132,6 +150,14 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [evento?.id]);
 
+    useEffect(() => {
+        const siguiente = configDesdeEvento(evento);
+        setHoraInicioAjuste(siguiente.horaInicio);
+        setGapAjuste(String(siguiente.gapEntrePruebas));
+        setHoraAplicada(siguiente.horaInicio);
+        setGapAplicado(siguiente.gapEntrePruebas);
+    }, [evento?.id, evento?.horaInicioEvento, evento?.HoraInicioEvento, evento?.gapEntrePruebas, evento?.GapEntrePruebas]);
+
     const actualizarPruebas = (siguientes, siguienteOrigen = origen === 'publicado' ? 'publicado' : 'borrador', orden = ordenDistancias) => {
         setPruebas(siguientes);
         setOrigen(siguienteOrigen);
@@ -146,11 +172,59 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
             setMensaje('Orden de distancias guardado. Generá el cronograma para verlo.');
             return;
         }
-        const siguientes = reordenarCronograma(pruebas, evento, catalogos, oficiales, siguienteOrden);
+        const siguientes = reordenarCronograma(pruebas, eventoAjustado, catalogos, oficiales, siguienteOrden);
         actualizarPruebas(siguientes, 'borrador', siguienteOrden);
         setMensaje(origen === 'publicado'
             ? 'Orden aplicado en el borrador. Publicá el cronograma para verlo en Armar Schedule.'
             : 'Cronograma reordenado según el orden de distancias.');
+    };
+
+    const aplicarAjustesDeJornada = async () => {
+        const horaMatch = String(horaInicioAjuste || '').match(/^(\d{1,2}):(\d{2})/);
+        const hora = horaMatch
+            ? `${String(horaMatch[1]).padStart(2, '0')}:${horaMatch[2]}`
+            : '';
+        const gap = Number(gapAjuste);
+        if (!hora) {
+            setError('Indicá una hora de inicio válida.');
+            return;
+        }
+        if (!Number.isFinite(gap) || gap < 1 || gap > 120) {
+            setError('El gap tiene que estar entre 1 y 120 minutos.');
+            return;
+        }
+
+        setHoraInicioAjuste(hora);
+        setGapAjuste(String(gap));
+        setHoraAplicada(hora);
+        setGapAplicado(gap);
+        setError('');
+        setMensaje('');
+
+        const eventoSiguiente = {
+            ...evento,
+            horaInicioEvento: hora,
+            HoraInicioEvento: hora,
+            gapEntrePruebas: gap,
+            GapEntrePruebas: gap,
+        };
+
+        if (pruebas.length) {
+            actualizarPruebas(reprogramarSalidas(pruebas, eventoSiguiente), 'borrador', ordenDistancias);
+            setMensaje('Horarios recalculados. Se mantuvo el orden de las pruebas ya generadas. Publicá o guardá los cambios para que Armar Schedule tome las horas nuevas.');
+        } else {
+            setMensaje('Hora de inicio y gap guardados. Generá el cronograma para ver los horarios.');
+        }
+
+        try {
+            await EventoService.update(evento.id, {
+                horaInicioEvento: hora,
+                gapEntrePruebas: gap,
+            });
+            await onRefresh?.();
+        } catch (err) {
+            setError(getUserFacingError(err, 'Los horarios se recalcularon, pero no se pudo guardar la hora de inicio o el gap en el evento.'));
+        }
     };
 
     const generar = () => {
@@ -163,7 +237,7 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
         if (pruebas.length && !window.confirm('Se va a reemplazar la vista actual por un cronograma nuevo. Las pruebas quitadas vuelven a incluirse.')) {
             return;
         }
-        const generado = generarCronograma(evento, catalogos, oficiales, ordenDistancias);
+        const generado = generarCronograma(eventoAjustado, catalogos, oficiales, ordenDistancias);
         if (!generado.length) {
             setError('El evento no tiene categorías, distancias o botes de velocidad para armar el cronograma.');
             return;
@@ -191,7 +265,7 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
             if (extremo === 'primera') ultima = ordenDistancias[0];
             else primera = ordenDistancias[ordenDistancias.length - 1];
         }
-        aplicarOrdenEnVista(ordenDesdeExtremos(ordenDistancias, primera, ultima, evento, catalogos));
+        aplicarOrdenEnVista(ordenDesdeExtremos(ordenDistancias, primera, ultima, eventoAjustado, catalogos));
     };
 
     const mover = (key, campo, valor) => {
@@ -211,7 +285,7 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
         }
         const aQuitar = new Set(claves);
         const restantes = pruebas.filter((p) => !aQuitar.has(clavePrueba(p)));
-        actualizarPruebas(reprogramarSalidas(restantes, evento), 'borrador', ordenDistancias);
+        actualizarPruebas(reprogramarSalidas(restantes, eventoAjustado), 'borrador', ordenDistancias);
         setSeleccionadas((prev) => prev.filter((clave) => !aQuitar.has(clave)));
         setMensaje(mensajeOk);
         setError('');
@@ -350,6 +424,7 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
                         Podés quitar las pruebas que de antemano no se van a llenar: si no tienen inscriptos, se eliminan y se corren los horarios siguientes.
                         Empieza el {config.fechaInicio ? config.fechaInicio.split('-').reverse().join('/') : 'día de inicio'} a las {config.horaInicio},
                         con gap de {config.gapEntrePruebas} min y descanso de {config.gapRecuperacionMinutos} min.
+                        Si las inscripciones abren más series, ajustá la hora de inicio o el gap más abajo: se recalculan los horarios y se mantiene el orden.
                         {!config.sinReceso && ` Receso de ${config.horaInicioReceso} a ${config.horaFinReceso}.`}
                     </p>
                 </div>
@@ -412,7 +487,7 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
                                 <span className="cronograma-auto-orden-mover">
                                     <button
                                         type="button"
-                                        onClick={() => aplicarOrdenEnVista(moverDistanciaEnOrden(ordenDistancias, id, -1, evento, catalogos))}
+                                        onClick={() => aplicarOrdenEnVista(moverDistanciaEnOrden(ordenDistancias, id, -1, eventoAjustado, catalogos))}
                                         disabled={saving || index === 0}
                                         aria-label={`Subir ${nombreDistancia(id, catalogos.distancias)}`}
                                     >
@@ -420,7 +495,7 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => aplicarOrdenEnVista(moverDistanciaEnOrden(ordenDistancias, id, 1, evento, catalogos))}
+                                        onClick={() => aplicarOrdenEnVista(moverDistanciaEnOrden(ordenDistancias, id, 1, eventoAjustado, catalogos))}
                                         disabled={saving || index === ordenDistancias.length - 1}
                                         aria-label={`Bajar ${nombreDistancia(id, catalogos.distancias)}`}
                                     >
@@ -449,6 +524,61 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
                             </button>
                         )}
                     </div>
+                </div>
+            )}
+
+            {!config.esMaraton && (
+                <div className="cronograma-auto-ajuste glass-effect">
+                    <div>
+                        <p className="cronograma-auto-kicker">Ajustar para entrar en los días del evento</p>
+                        <p className="cronograma-auto-hint">
+                            Cambiá la hora de inicio o el gap y apretá Recalcular horarios. Ese botón conserva las pruebas ya generadas y actualiza todas las horas.
+                            Regenerar vuelve a armar el orden desde cero. Después publicá o guardá los cambios para que Armar Schedule tome los horarios nuevos.
+                        </p>
+                    </div>
+                    <div className="cronograma-auto-ajuste-campos">
+                        <label>
+                            Hora de inicio
+                            <input
+                                type="time"
+                                value={horaInicioAjuste}
+                                disabled={saving}
+                                onChange={(e) => setHoraInicioAjuste(e.target.value)}
+                            />
+                        </label>
+                        <label>
+                            Gap entre pruebas (min)
+                            <input
+                                type="number"
+                                min="1"
+                                max="120"
+                                value={gapAjuste}
+                                disabled={saving}
+                                onChange={(e) => setGapAjuste(e.target.value)}
+                            />
+                        </label>
+                        <button
+                            type="button"
+                            className="btn-admin-primary"
+                            onClick={aplicarAjustesDeJornada}
+                            disabled={saving || config.esMaraton}
+                        >
+                            Recalcular horarios
+                        </button>
+                    </div>
+                    {ajustePendiente && (
+                        <p className="cronograma-auto-ajuste-cierre warn">
+                            Cambiaste la hora de inicio o el gap. Apretá Recalcular horarios para mantener el orden y actualizar las horas.
+                        </p>
+                    )}
+                    {ultimaSalida && (
+                        <p className={`cronograma-auto-ajuste-cierre ${config.fechaFin && ultimaSalida.fecha > config.fechaFin ? 'warn' : 'ok'}`}>
+                            Última salida: {ultimaSalida.fecha.split('-').reverse().join('/')} a las {ultimaSalida.hora}.
+                            {config.fechaFin && ultimaSalida.fecha > config.fechaFin
+                                ? ` Todavía pasa del último día del evento (${config.fechaFin.split('-').reverse().join('/')}). Seguí apretando la hora de inicio o el gap.`
+                                : ` Entra dentro de los días del evento${config.fechaFin ? ` (hasta el ${config.fechaFin.split('-').reverse().join('/')})` : ''}.`}
+                        </p>
+                    )}
                 </div>
             )}
 

@@ -758,7 +758,12 @@ const GestionEventosSection = () => {
                             ) : activeSubView === 'cronograma' ? (
                                 <CronogramaAutomaticoSection
                                     evento={selectedEvento}
-                                    onRefresh={loadEventos}
+                                    onRefresh={async () => {
+                                        await loadEventos();
+                                        if (!selectedEvento?.id) return;
+                                        const fresh = await EventoService.getById(selectedEvento.id);
+                                        if (fresh) setSelectedEvento((prev) => ({ ...prev, ...fresh }));
+                                    }}
                                 />
                             ) : (
                                 <GestionResultadosSection
