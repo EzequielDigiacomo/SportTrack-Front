@@ -20,7 +20,9 @@ import {
 import api from '../../../services/api';
 import { ENDPOINTS } from '../../../utils/constants';
 import PagoService from '../../../services/PagoService';
-import EventoService from '../../../services/EventoService';
+import CobrosEventoService from '../../../services/cobrosEventoService';
+import PagosEventos, { DeudasEventosAtleta } from '../../../components/SharedSections/PagosEventos';
+import { agruparCobrosPorAtleta, esDeudaEvento } from '../../../components/SharedSections/pagosEventosUtils';
 import RegistrarPagoModal from '../../../components/SharedSections/RegistrarPagoModal';
 import { useAlert } from '../../../hooks/useAlert';
 import { useAuth } from '../../../context/AuthContext';
@@ -33,56 +35,6 @@ import {
 import { getUserFacingError } from '../../../utils/userFacingError';
 import '../../../components/SharedSections/AdminSections.css';
 
-const parseFechaMs = (value) => {
-    if (!value) return 0;
-    const t = new Date(value).getTime();
-    return Number.isNaN(t) ? 0 : t;
-};
-
-const formatFechaEvento = (value) => {
-    if (!value) return '';
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
-};
-
-const atletaInscripcionKey = (ins) => {
-    const pid = ins.participanteId ?? ins.ParticipanteId;
-    if (pid != null && pid !== 0) return `p-${pid}`;
-    const nombre = (ins.participanteNombreCompleto || 'Tripulación Colectiva').trim().toLowerCase();
-    const club = (ins.clubNombre || '').trim().toLowerCase();
-    return `n-${nombre}|${club}`;
-};
-
-const agruparAtletasPorInscripciones = (lista = []) => {
-    const map = new Map();
-    lista.forEach((ins) => {
-        const key = atletaInscripcionKey(ins);
-        if (!map.has(key)) {
-            map.set(key, {
-                key,
-                participanteId: ins.participanteId ?? ins.ParticipanteId ?? null,
-                nombre: ins.participanteNombreCompleto || 'Tripulación Colectiva',
-                clubNombre: ins.clubNombre || '',
-                inscripciones: [],
-            });
-        }
-        map.get(key).inscripciones.push(ins);
-    });
-
-    return Array.from(map.values())
-        .map((row) => {
-            const pruebas = [...new Set(row.inscripciones.map((i) => i.pruebaNombre).filter(Boolean))];
-            return {
-                ...row,
-                pagado: row.inscripciones.length > 0 && row.inscripciones.every((i) => i.pagado),
-                pruebasCount: pruebas.length || row.inscripciones.length,
-                representativa: row.inscripciones[0],
-            };
-        })
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-};
-
 const GestionPagosSection = () => {
     const { user } = useAuth();
     const { alert: msg, showAlert } = useAlert();
@@ -93,22 +45,19 @@ const GestionPagosSection = () => {
     // Listas
     const [clubes, setClubes] = useState([]);
     const [atletas, setAtletas] = useState([]);
-    const [inscripciones, setInscripciones] = useState([]);
-    const [eventos, setEventos] = useState([]);
     const [historial, setHistorial] = useState([]);
-    const [collapsedEventos, setCollapsedEventos] = useState(() => new Set());
+    const [cobrosEvento, setCobrosEvento] = useState({ cobros: [], eventos: [] });
+    const [errorCobrosEvento, setErrorCobrosEvento] = useState('');
+    const [eventoCobroInicial, setEventoCobroInicial] = useState(null);
 
     // Filtros de Búsqueda
     const [searchClub, setSearchClub] = useState('');
     const [searchAtleta, setSearchAtleta] = useState('');
-    const [searchInscripcion, setSearchInscripcion] = useState('');
     const [searchHistorial, setSearchHistorial] = useState('');
-    const [selectedClubForBulk, setSelectedClubForBulk] = useState('');
     const [selectedClubForBulkAtletas, setSelectedClubForBulkAtletas] = useState('');
     
     // Filtro por Club para Búsqueda
     const [selectedClubFilterAtletas, setSelectedClubFilterAtletas] = useState('');
-    const [selectedClubFilterInscripciones, setSelectedClubFilterInscripciones] = useState('');
 
     // Paginación
     const [currentPageAtletas, setCurrentPageAtletas] = useState(1);
@@ -136,8 +85,7 @@ const GestionPagosSection = () => {
             await Promise.all([
                 loadClubes(),
                 loadAtletas(),
-                loadInscripciones(),
-                loadEventos(),
+                loadCobrosEvento(),
                 loadHistorial()
             ]);
         } catch (err) {
@@ -184,42 +132,14 @@ const GestionPagosSection = () => {
         }
     };
 
-    const loadInscripciones = async () => {
-        const res = await api.get(ENDPOINTS.INSCRIPCIONES.BASE);
-        const role = user?.rol?.trim().toLowerCase();
-        const fedId = getUserFederationId(user);
-        if (role === 'admin' && fedId) {
-            const resClubes = await api.get(ENDPOINTS.CLUBES);
-            const affiliatedClubIds = getClubIdsForFederation(resClubes.data, fedId);
-
-            const clubNameToId = {};
-            resClubes.data.forEach(c => {
-                if (c.nombre) {
-                    clubNameToId[c.nombre.toLowerCase().trim()] = c.id;
-                }
-            });
-
-            setInscripciones(res.data.filter(i => {
-                const clubName = i.clubNombre?.toLowerCase().trim();
-                const clubId = clubNameToId[clubName];
-                return affiliatedClubIds.includes(clubId);
-            }));
-        } else {
-            setInscripciones(res.data);
-        }
-    };
-
-    const loadEventos = async () => {
+    const loadCobrosEvento = async () => {
         try {
-            const role = user?.rol?.trim().toLowerCase();
-            const fedId = getUserFederationId(user);
-            const data = (role === 'admin' && fedId)
-                ? await EventoService.getAll(fedId, { asFederation: true })
-                : await EventoService.getAll();
-            setEventos(Array.isArray(data) ? data : []);
+            const data = await CobrosEventoService.get();
+            setCobrosEvento(data);
+            setErrorCobrosEvento('');
         } catch (err) {
-            console.error('Error loading events for payment grouping:', err);
-            setEventos([]);
+            console.error('Error loading event payments:', err);
+            setErrorCobrosEvento('No se pudieron cargar los pagos de eventos.');
         }
     };
 
@@ -250,48 +170,6 @@ const GestionPagosSection = () => {
             showAlert('error', 'Error al cambiar estado del atleta.');
         }
     };
-
-    const handleBulkToggleInscripciones = async (targetInscripciones, targetStatus) => {
-        if (!targetInscripciones || targetInscripciones.length === 0) {
-            showAlert('warning', 'No hay inscripciones para actualizar.');
-            return;
-        }
-
-        const uniquePorAtletaEvento = [];
-        const seen = new Set();
-        targetInscripciones.forEach((ins) => {
-            const eventoKey = ins.eventoId ?? ins.eventoNombre ?? '';
-            const key = `${eventoKey}|${atletaInscripcionKey(ins)}`;
-            if (seen.has(key)) return;
-            seen.add(key);
-            uniquePorAtletaEvento.push(ins);
-        });
-
-        setLoading(true);
-        try {
-            await Promise.all(
-                uniquePorAtletaEvento.map(ins => PagoService.toggleInscripcionStatus(ins.id, targetStatus))
-            );
-            showAlert('success', `Se actualizaron ${uniquePorAtletaEvento.length} inscripción(es) al evento.`);
-            await Promise.all([
-                loadInscripciones(),
-                loadHistorial()
-            ]);
-        } catch (err) {
-            console.error("Error updating bulk inscriptions:", err);
-            showAlert('error', 'Error al realizar la actualización masiva en lote.');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const uniqueClubsWithInscriptions = React.useMemo(() => {
-        const unique = new Set();
-        inscripciones.forEach(ins => {
-            if (ins.clubNombre) unique.add(ins.clubNombre.trim());
-        });
-        return Array.from(unique).sort();
-    }, [inscripciones]);
 
     const handleBulkToggleAtletas = async (targetAtletas, targetStatus) => {
         if (!targetAtletas || targetAtletas.length === 0) {
@@ -353,20 +231,14 @@ const GestionPagosSection = () => {
         return clubes.filter(c => !c.pagoAfiliacionAlDia).length;
     };
 
+    const cobrosPorAtleta = agruparCobrosPorAtleta(cobrosEvento.cobros);
+    const getCobrosAtleta = (a) => cobrosPorAtleta.get(String(a.participanteId ?? a.id)) || [];
+
     const getAtletasDeudoresCount = () => {
-        return atletas.filter(a => !a.pagoAfiliacionAlDia).length;
+        return atletas.filter(a => !a.pagoAfiliacionAlDia || getCobrosAtleta(a).some(esDeudaEvento)).length;
     };
 
-    const getInscripcionesPendientesCount = () => {
-        const estadoPorAtletaEvento = new Map();
-        inscripciones.forEach((i) => {
-            const eventoKey = i.eventoId ?? i.eventoNombre ?? 'evento';
-            const key = `${eventoKey}|${atletaInscripcionKey(i)}`;
-            if (!estadoPorAtletaEvento.has(key)) estadoPorAtletaEvento.set(key, true);
-            if (!i.pagado) estadoPorAtletaEvento.set(key, false);
-        });
-        return Array.from(estadoPorAtletaEvento.values()).filter((pagado) => !pagado).length;
-    };
+    const getInscripcionesPendientesCount = () => cobrosEvento.cobros.filter(esDeudaEvento).length;
 
     // Filtrados de búsqueda
     const filteredClubes = clubes.filter(c => 
@@ -386,83 +258,6 @@ const GestionPagosSection = () => {
         });
     }, [atletas, selectedClubFilterAtletas, searchAtleta]);
 
-    const filteredInscripciones = React.useMemo(() => {
-        return inscripciones.filter(i => {
-            const matchesClub = !selectedClubFilterInscripciones || (i.clubNombre && i.clubNombre.trim() === selectedClubFilterInscripciones.trim());
-            const matchesSearch = !searchInscripcion ||
-                (i.participanteNombreCompleto && i.participanteNombreCompleto.toLowerCase().includes(searchInscripcion.toLowerCase())) ||
-                (i.clubNombre && i.clubNombre.toLowerCase().includes(searchInscripcion.toLowerCase())) ||
-                (i.eventoNombre && i.eventoNombre.toLowerCase().includes(searchInscripcion.toLowerCase())) ||
-                (i.pruebaNombre && i.pruebaNombre.toLowerCase().includes(searchInscripcion.toLowerCase()));
-            return matchesClub && matchesSearch;
-        });
-    }, [inscripciones, selectedClubFilterInscripciones, searchInscripcion]);
-
-    const inscripcionesPorEvento = React.useMemo(() => {
-        const eventosById = new Map();
-        const eventosByNombre = new Map();
-        eventos.forEach((ev) => {
-            const id = ev.id ?? ev.Id;
-            const nombre = (ev.nombre ?? ev.Nombre ?? '').trim();
-            const fecha = ev.fecha ?? ev.Fecha ?? ev.fechaInicio ?? ev.FechaInicio;
-            const catalog = {
-                id,
-                nombre,
-                fecha,
-                ubicacion: ev.ubicacion ?? ev.Ubicacion ?? null,
-            };
-            if (id != null) eventosById.set(Number(id), catalog);
-            if (nombre) eventosByNombre.set(nombre.toLowerCase(), catalog);
-        });
-
-        const groups = new Map();
-        filteredInscripciones.forEach((ins) => {
-            const nombre = (ins.eventoNombre || 'Evento sin nombre').trim();
-            const eventoIdRaw = ins.eventoId ?? ins.EventoId;
-            const catalog = (eventoIdRaw != null ? eventosById.get(Number(eventoIdRaw)) : null)
-                || eventosByNombre.get(nombre.toLowerCase())
-                || null;
-            const eventoId = eventoIdRaw ?? catalog?.id ?? null;
-            const key = eventoId != null ? `id-${eventoId}` : `nombre-${nombre.toLowerCase()}`;
-
-            if (!groups.has(key)) {
-                groups.set(key, {
-                    key,
-                    eventoId,
-                    nombre: catalog?.nombre || nombre,
-                    fecha: ins.fechaEvento || ins.fechaInicioEvento || catalog?.fecha || null,
-                    ubicacion: catalog?.ubicacion || null,
-                    inscripciones: [],
-                });
-            }
-
-            const group = groups.get(key);
-            group.inscripciones.push(ins);
-            const insFecha = ins.fechaEvento || ins.fechaInicioEvento;
-            if (insFecha) group.fecha = insFecha;
-            else if (!group.fecha && catalog?.fecha) group.fecha = catalog.fecha;
-        });
-
-        return Array.from(groups.values())
-            .map((group) => ({
-                ...group,
-                atletas: agruparAtletasPorInscripciones(group.inscripciones),
-            }))
-            .sort((a, b) => {
-                const diff = parseFechaMs(b.fecha) - parseFechaMs(a.fecha);
-                if (diff !== 0) return diff;
-                return a.nombre.localeCompare(b.nombre, 'es');
-            });
-    }, [filteredInscripciones, eventos]);
-
-    const toggleEventoCollapsed = (key) => {
-        setCollapsedEventos((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
-    };
 
     // Atletas Pagination
     const totalPagesAtletas = Math.max(1, Math.ceil(filteredAtletas.length / itemsPerPage));
@@ -597,7 +392,7 @@ const GestionPagosSection = () => {
                 </button>
                 <button 
                     className={`tab-btn ${activeTab === 'inscripciones' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('inscripciones')}
+                    onClick={() => { setEventoCobroInicial(null); setActiveTab('inscripciones'); }}
                     style={{
                         background: 'none',
                         border: 'none',
@@ -613,7 +408,7 @@ const GestionPagosSection = () => {
                         gap: '0.5rem'
                     }}
                 >
-                    <Calendar size={18} /> Inscripciones a Eventos
+                    <Calendar size={18} /> Eventos
                 </button>
                 <button 
                     className={`tab-btn ${activeTab === 'historial' ? 'active' : ''}`}
@@ -915,6 +710,7 @@ const GestionPagosSection = () => {
                                             <th style={{ padding: '1rem' }}>Atleta</th>
                                             <th style={{ padding: '1rem' }}>Club</th>
                                             <th style={{ padding: '1rem' }}>Estado de Cuota</th>
+                                            <th style={{ padding: '1rem' }}>Debe</th>
                                             <th style={{ padding: '1rem' }}>Interruptor Rápido</th>
                                             <th style={{ padding: '1rem', textAlign: 'center' }}>Registrar Cobro</th>
                                         </tr>
@@ -922,7 +718,7 @@ const GestionPagosSection = () => {
                                     <tbody>
                                         {filteredAtletas.length === 0 ? (
                                             <tr>
-                                                <td colSpan="5" style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-secondary)' }}>
+                                                <td colSpan="6" style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-secondary)' }}>
                                                     No se encontraron atletas.
                                                 </td>
                                             </tr>
@@ -954,6 +750,18 @@ const GestionPagosSection = () => {
                                                             {atleta.pagoAfiliacionAlDia ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
                                                             {atleta.pagoAfiliacionAlDia ? 'Al Día' : 'En Mora'}
                                                         </span>
+                                                    </td>
+                                                    <td style={{ padding: '1rem' }}>
+                                                        <div className="ce-athlete-debts">
+                                                            {!atleta.pagoAfiliacionAlDia && <span className="ce-text-debt" style={{ fontSize: '0.82rem', fontWeight: 600 }}>Cuota de afiliación</span>}
+                                                            <DeudasEventosAtleta
+                                                                cobros={getCobrosAtleta(atleta)}
+                                                                onOpen={(c) => { setEventoCobroInicial(c); setActiveTab('inscripciones'); }}
+                                                            />
+                                                            {atleta.pagoAfiliacionAlDia && !getCobrosAtleta(atleta).some(esDeudaEvento) && (
+                                                                <span className="ce-text-ok" style={{ fontSize: '0.82rem', fontWeight: 600 }}>Al día</span>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                     <td style={{ padding: '1rem' }}>
                                                         <label className="toggle-switch" style={{ display: 'inline-block', position: 'relative', width: '48px', height: '24px', cursor: 'pointer' }}>
@@ -1033,342 +841,19 @@ const GestionPagosSection = () => {
                         </div>
                     )}
 
-                    {/* INSCRIPCIONES TAB */}
+                    {/* EVENTOS TAB */}
                     {activeTab === 'inscripciones' && (
-                        <div>
-                            {/* Search bar with Club Filter */}
-                            <div className="search-bar-container mb-md" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-                                <div style={{ position: 'relative', flex: '2 1 300px' }}>
-                                    <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-dim)' }} />
-                                    <input 
-                                        type="text" 
-                                        placeholder="Buscar inscripción por atleta, club o evento..." 
-                                        className="admin-input with-search-icon" 
-                                        value={searchInscripcion}
-                                        onChange={e => setSearchInscripcion(e.target.value)}
-                                        style={{ paddingLeft: '2.5rem', width: '100%', boxSizing: 'border-box' }}
-                                    />
-                                </div>
-                                <div style={{ position: 'relative', flex: '1 1 200px', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    <Building2 size={18} style={{ color: 'var(--color-text-dim)', flexShrink: 0 }} />
-                                    <select 
-                                        className="admin-select"
-                                        value={selectedClubFilterInscripciones}
-                                        onChange={e => setSelectedClubFilterInscripciones(e.target.value)}
-                                        style={{ width: '100%', padding: '0.6rem 1rem', fontSize: '0.9rem', borderRadius: '8px', border: '1px solid var(--color-surface-hover)', background: 'var(--color-surface)' }}
-                                    >
-                                        <option value="">Todos los Clubes</option>
-                                        {uniqueClubsWithInscriptions.map(club => (
-                                            <option key={club} value={club}>{club}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* Panel de Controles Masivos (Todos y Por Clubes) */}
-                            <div className="pagos-masivos-container">
-                                {/* Lote Todo */}
-                                <div className="pagos-masivos-card">
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                                        <h4 className="pagos-masivos-title">
-                                            <Calendar size={18} /> Master Switch (Todos)
-                                        </h4>
-                                        <p className="pagos-masivos-desc">
-                                            Marcar todas las inscripciones a eventos como Pagadas o Impagas
-                                        </p>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                        <span className="pagos-masivos-status" style={{ color: (inscripciones.length > 0 && inscripciones.every(i => i.pagado)) ? 'var(--color-success)' : 'var(--color-warning)' }}>
-                                            {(inscripciones.length > 0 && inscripciones.every(i => i.pagado)) ? 'TODO PAGADO' : 'IMPAGO PENDIENTE'}
-                                        </span>
-                                        <label className="toggle-switch" style={{ display: 'inline-block', position: 'relative', width: '48px', height: '24px', cursor: 'pointer' }}>
-                                            <input 
-                                                type="checkbox" 
-                                                disabled={inscripciones.length === 0}
-                                                checked={inscripciones.length > 0 && inscripciones.every(i => i.pagado)} 
-                                                onChange={async () => {
-                                                    const currentAllPaid = inscripciones.length > 0 && inscripciones.every(i => i.pagado);
-                                                    await handleBulkToggleInscripciones(inscripciones, !currentAllPaid);
-                                                }}
-                                                style={{ opacity: 0, width: 0, height: 0 }}
-                                            />
-                                            <span className="slider" style={{
-                                                position: 'absolute',
-                                                cursor: 'pointer',
-                                                top: 0, left: 0, right: 0, bottom: 0,
-                                                background: (inscripciones.length > 0 && inscripciones.every(i => i.pagado)) ? 'var(--color-primary)' : 'var(--color-surface-hover)',
-                                                borderRadius: '34px',
-                                                transition: '.3s',
-                                                boxShadow: (inscripciones.length > 0 && inscripciones.every(i => i.pagado)) ? '0 0 8px var(--color-primary-light)' : 'none'
-                                            }}>
-                                                <span style={{
-                                                    position: 'absolute',
-                                                    content: '""',
-                                                    height: '16px', width: '16px',
-                                                    left: (inscripciones.length > 0 && inscripciones.every(i => i.pagado)) ? '26px' : '4px',
-                                                    bottom: '4px',
-                                                    background: 'white',
-                                                    borderRadius: '50%',
-                                                    transition: '.3s'
-                                                }}></span>
-                                            </span>
-                                        </label>
-                                    </div>
-                                </div>
-
-                                {/* Lote por Club */}
-                                <div className="pagos-masivos-card">
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', flex: 1 }}>
-                                        <h4 className="pagos-masivos-title">
-                                            <Building2 size={18} /> Switch por Club
-                                        </h4>
-                                        <select 
-                                            className="admin-select"
-                                            value={selectedClubForBulk}
-                                            onChange={e => setSelectedClubForBulk(e.target.value)}
-                                            style={{ padding: '6px 10px', fontSize: '0.85rem', width: '100%', borderRadius: '6px' }}
-                                        >
-                                            <option value="">Seleccionar Club...</option>
-                                            {uniqueClubsWithInscriptions.map(club => (
-                                                <option key={club} value={club}>{club}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '1.5rem' }}>
-                                        <span className="pagos-masivos-status" style={{ color: (selectedClubForBulk && inscripciones.filter(i => i.clubNombre === selectedClubForBulk).every(i => i.pagado)) ? 'var(--color-success)' : 'var(--color-warning)' }}>
-                                            {(selectedClubForBulk && inscripciones.filter(i => i.clubNombre === selectedClubForBulk).every(i => i.pagado)) ? 'CLUB AL DÍA' : 'PENDIENTE'}
-                                        </span>
-                                        <label className="toggle-switch" style={{ display: 'inline-block', position: 'relative', width: '48px', height: '24px', cursor: selectedClubForBulk ? 'pointer' : 'not-allowed', opacity: selectedClubForBulk ? 1 : 0.5 }}>
-                                            <input 
-                                                type="checkbox" 
-                                                disabled={!selectedClubForBulk}
-                                                checked={selectedClubForBulk ? inscripciones.filter(i => i.clubNombre === selectedClubForBulk).every(i => i.pagado) : false} 
-                                                onChange={async () => {
-                                                    if (!selectedClubForBulk) return;
-                                                    const targetInscripciones = inscripciones.filter(i => i.clubNombre === selectedClubForBulk);
-                                                    const currentClubPaid = targetInscripciones.every(i => i.pagado);
-                                                    await handleBulkToggleInscripciones(targetInscripciones, !currentClubPaid);
-                                                }}
-                                                style={{ opacity: 0, width: 0, height: 0 }}
-                                            />
-                                            <span className="slider" style={{
-                                                position: 'absolute',
-                                                cursor: selectedClubForBulk ? 'pointer' : 'not-allowed',
-                                                top: 0, left: 0, right: 0, bottom: 0,
-                                                background: (selectedClubForBulk && inscripciones.filter(i => i.clubNombre === selectedClubForBulk).every(i => i.pagado)) ? 'var(--color-primary)' : 'var(--color-surface-hover)',
-                                                borderRadius: '34px',
-                                                transition: '.3s',
-                                                boxShadow: (selectedClubForBulk && inscripciones.filter(i => i.clubNombre === selectedClubForBulk).every(i => i.pagado)) ? '0 0 8px var(--color-primary-light)' : 'none'
-                                            }}>
-                                                <span style={{
-                                                    position: 'absolute',
-                                                    content: '""',
-                                                    height: '16px', width: '16px',
-                                                    left: (selectedClubForBulk && inscripciones.filter(i => i.clubNombre === selectedClubForBulk).every(i => i.pagado)) ? '26px' : '4px',
-                                                    bottom: '4px',
-                                                    background: 'white',
-                                                    borderRadius: '50%',
-                                                    transition: '.3s'
-                                                }}></span>
-                                            </span>
-                                        </label>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {inscripcionesPorEvento.length === 0 ? (
-                                <div className="admin-grid-card glass-effect pagos-evento-empty">
-                                    No se encontraron inscripciones.
-                                </div>
-                            ) : (
-                                <div className="pagos-eventos-list">
-                                    {inscripcionesPorEvento.map((grupo) => {
-                                        const isCollapsed = collapsedEventos.has(grupo.key);
-                                        const pagadas = grupo.atletas.filter(a => a.pagado).length;
-                                        const pendientes = grupo.atletas.length - pagadas;
-                                        const allPaid = grupo.atletas.length > 0 && pendientes === 0;
-                                        const fechaLabel = formatFechaEvento(grupo.fecha);
-
-                                        return (
-                                            <article key={grupo.key} className="pagos-evento-card glass-effect">
-                                                <header className="pagos-evento-card-header">
-                                                    <button
-                                                        type="button"
-                                                        className="pagos-evento-card-toggle"
-                                                        onClick={() => toggleEventoCollapsed(grupo.key)}
-                                                        aria-expanded={!isCollapsed}
-                                                    >
-                                                        <span className="pagos-evento-card-title-wrap">
-                                                            <span className="pagos-evento-card-icon">
-                                                                <Calendar size={18} />
-                                                            </span>
-                                                            <span>
-                                                                <h3 className="pagos-evento-card-title">{grupo.nombre}</h3>
-                                                                <span className="pagos-evento-card-meta">
-                                                                    {fechaLabel && (
-                                                                        <span>
-                                                                            <Calendar size={12} /> {fechaLabel}
-                                                                        </span>
-                                                                    )}
-                                                                    {grupo.ubicacion && (
-                                                                        <span>
-                                                                            <MapPin size={12} /> {grupo.ubicacion}
-                                                                        </span>
-                                                                    )}
-                                                                </span>
-                                                            </span>
-                                                        </span>
-                                                        {isCollapsed ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
-                                                    </button>
-
-                                                    <div className="pagos-evento-card-aside">
-                                                        <span className="pagos-evento-stat">
-                                                            {grupo.atletas.length} insc.
-                                                        </span>
-                                                        <span className="pagos-evento-stat is-success">
-                                                            {pagadas} pagadas
-                                                        </span>
-                                                        <span className={`pagos-evento-stat ${pendientes > 0 ? 'is-warning' : 'is-success'}`}>
-                                                            {pendientes > 0 ? `${pendientes} impagas` : 'Al día'}
-                                                        </span>
-                                                        <label
-                                                            className="toggle-switch"
-                                                            title="Marcar todas las inscripciones de este evento"
-                                                            onClick={(e) => e.stopPropagation()}
-                                                            style={{ display: 'inline-block', position: 'relative', width: '48px', height: '24px', cursor: 'pointer' }}
-                                                        >
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={allPaid}
-                                                                onChange={() => handleBulkToggleInscripciones(grupo.inscripciones, !allPaid)}
-                                                                style={{ opacity: 0, width: 0, height: 0 }}
-                                                            />
-                                                            <span className="slider" style={{
-                                                                position: 'absolute',
-                                                                cursor: 'pointer',
-                                                                top: 0, left: 0, right: 0, bottom: 0,
-                                                                background: allPaid ? 'var(--color-primary)' : 'var(--color-surface-hover)',
-                                                                borderRadius: '34px',
-                                                                transition: '.3s',
-                                                                boxShadow: allPaid ? '0 0 8px var(--color-primary-light)' : 'none'
-                                                            }}>
-                                                                <span style={{
-                                                                    position: 'absolute',
-                                                                    height: '16px', width: '16px',
-                                                                    left: allPaid ? '26px' : '4px',
-                                                                    bottom: '4px',
-                                                                    background: 'white',
-                                                                    borderRadius: '50%',
-                                                                    transition: '.3s'
-                                                                }}></span>
-                                                            </span>
-                                                        </label>
-                                                    </div>
-                                                </header>
-
-                                                {!isCollapsed && (
-                                                    <div className="pagos-evento-card-body">
-                                                        <table className="custom-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                                            <thead>
-                                                                <tr style={{ borderBottom: '1px solid var(--color-surface-hover)', textAlign: 'left' }}>
-                                                                    <th style={{ padding: '0.85rem 1rem' }}>Atleta</th>
-                                                                    <th style={{ padding: '0.85rem 1rem' }}>Pruebas</th>
-                                                                    <th style={{ padding: '0.85rem 1rem' }}>Estado Pago</th>
-                                                                    <th style={{ padding: '0.85rem 1rem' }}>Interruptor</th>
-                                                                    <th style={{ padding: '0.85rem 1rem', textAlign: 'center' }}>Registrar Cobro</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                {grupo.atletas.map(atleta => (
-                                                                    <tr key={atleta.key} style={{ borderBottom: '1px solid var(--color-surface-hover)' }}>
-                                                                        <td style={{ padding: '0.85rem 1rem' }}>
-                                                                            <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                                                                <strong>{atleta.nombre}</strong>
-                                                                                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>Club: {atleta.clubNombre || '—'}</span>
-                                                                            </div>
-                                                                        </td>
-                                                                        <td style={{ padding: '0.85rem 1rem' }}>
-                                                                            <strong>{atleta.pruebasCount} {atleta.pruebasCount === 1 ? 'prueba' : 'pruebas'}</strong>
-                                                                        </td>
-                                                                        <td style={{ padding: '0.85rem 1rem' }}>
-                                                                            <span className={`badge-pill ${atleta.pagado ? 'positive' : 'warning'}`} style={{
-                                                                                padding: '4px 10px',
-                                                                                borderRadius: '20px',
-                                                                                fontSize: '0.75rem',
-                                                                                fontWeight: 700,
-                                                                                display: 'inline-flex',
-                                                                                alignItems: 'center',
-                                                                                gap: '0.35rem',
-                                                                                background: atleta.pagado ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                                                                                color: atleta.pagado ? '#10B981' : '#F59E0B',
-                                                                                boxShadow: atleta.pagado ? '0 0 10px rgba(16, 185, 129, 0.2)' : '0 0 10px rgba(245, 158, 11, 0.2)'
-                                                                            }}>
-                                                                                {atleta.pagado ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                                                                                {atleta.pagado ? 'Pagado' : 'Impago'}
-                                                                            </span>
-                                                                        </td>
-                                                                        <td style={{ padding: '0.85rem 1rem' }}>
-                                                                            <label className="toggle-switch" style={{ display: 'inline-block', position: 'relative', width: '48px', height: '24px', cursor: 'pointer' }}>
-                                                                                <input
-                                                                                    type="checkbox"
-                                                                                    checked={atleta.pagado}
-                                                                                    onChange={() => handleBulkToggleInscripciones(atleta.inscripciones, !atleta.pagado)}
-                                                                                    style={{ opacity: 0, width: 0, height: 0 }}
-                                                                                />
-                                                                                <span className="slider" style={{
-                                                                                    position: 'absolute',
-                                                                                    cursor: 'pointer',
-                                                                                    top: 0, left: 0, right: 0, bottom: 0,
-                                                                                    background: atleta.pagado ? 'var(--color-primary)' : 'var(--color-surface-hover)',
-                                                                                    borderRadius: '34px',
-                                                                                    transition: '.3s',
-                                                                                    boxShadow: atleta.pagado ? '0 0 8px var(--color-primary-light)' : 'none'
-                                                                                }}>
-                                                                                    <span style={{
-                                                                                        position: 'absolute',
-                                                                                        height: '16px', width: '16px',
-                                                                                        left: atleta.pagado ? '26px' : '4px',
-                                                                                        bottom: '4px',
-                                                                                        background: 'white',
-                                                                                        borderRadius: '50%',
-                                                                                        transition: '.3s'
-                                                                                    }}></span>
-                                                                                </span>
-                                                                            </label>
-                                                                        </td>
-                                                                        <td style={{ padding: '0.85rem 1rem', textAlign: 'center' }}>
-                                                                            <button
-                                                                                className="btn-admin-primary"
-                                                                                onClick={() => handleOpenRegistrar(
-                                                                                    'InscripcionEvento',
-                                                                                    atleta.representativa.id,
-                                                                                    `${atleta.nombre} — ${grupo.nombre}`
-                                                                                )}
-                                                                                style={{
-                                                                                    padding: '6px 12px',
-                                                                                    fontSize: '0.8rem',
-                                                                                    background: 'linear-gradient(135deg, #10B981, #059669)',
-                                                                                    borderColor: 'transparent',
-                                                                                    color: '#fff',
-                                                                                    boxShadow: '0 4px 10px rgba(16, 185, 129, 0.2)'
-                                                                                }}
-                                                                            >
-                                                                                <Plus size={14} /> Registrar Recibo
-                                                                            </button>
-                                                                        </td>
-                                                                    </tr>
-                                                                ))}
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                )}
-                                            </article>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
+                        <PagosEventos
+                            key={eventoCobroInicial ? `${eventoCobroInicial.participanteId}-${eventoCobroInicial.id}` : 'eventos'}
+                            data={cobrosEvento}
+                            error={errorCobrosEvento}
+                            onReload={async () => { await Promise.all([loadCobrosEvento(), loadHistorial()]); }}
+                            initialEvento={eventoCobroInicial?.eventoId || ''}
+                            initialParticipante={eventoCobroInicial?.participanteId ?? null}
+                            onClearParticipante={() => setEventoCobroInicial(null)}
+                        />
                     )}
+
                     {/* HISTORIAL TAB */}
                     {activeTab === 'historial' && (
                         <div>

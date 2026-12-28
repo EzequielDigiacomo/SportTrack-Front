@@ -13,6 +13,9 @@ import {
     Award
 } from 'lucide-react';
 import api from '../../../services/api';
+import CobrosEventoService from '../../../services/cobrosEventoService';
+import PagosEventos, { DeudasEventosAtleta } from '../../../components/SharedSections/PagosEventos';
+import { agruparCobrosPorAtleta, esDeudaEvento } from '../../../components/SharedSections/pagosEventosUtils';
 import { ENDPOINTS } from '../../../utils/constants';
 import AtletaService from '../../../services/AtletaService';
 import ClubService from '../../../services/ClubService';
@@ -22,51 +25,6 @@ import { matchesSearch } from '../../../utils/authHelpers';
 import timingSignalRService from '../../../services/TimingSignalRService';
 import { getClubFederationName } from '../../../utils/apiHelpers';
 import '../../../components/SharedSections/AdminSections.css';
-
-const parseFechaMs = (value) => {
-    if (!value) return 0;
-    const t = new Date(value).getTime();
-    return Number.isNaN(t) ? 0 : t;
-};
-
-const formatFechaEvento = (value) => {
-    if (!value) return '';
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
-};
-
-const atletaInscripcionKey = (ins) => {
-    const pid = ins.participanteId ?? ins.ParticipanteId;
-    if (pid != null && pid !== 0) return `p-${pid}`;
-    const nombre = (ins.participanteNombreCompleto || ins.ParticipanteNombreCompleto || 'Tripulación Colectiva').trim().toLowerCase();
-    return `n-${nombre}`;
-};
-
-const agruparAtletasPorInscripciones = (lista = []) => {
-    const map = new Map();
-    lista.forEach((ins) => {
-        const key = atletaInscripcionKey(ins);
-        if (!map.has(key)) {
-            map.set(key, {
-                key,
-                nombre: ins.participanteNombreCompleto || ins.ParticipanteNombreCompleto || 'Tripulación Colectiva',
-                inscripciones: [],
-            });
-        }
-        map.get(key).inscripciones.push(ins);
-    });
-    return Array.from(map.values())
-        .map((row) => {
-            const pruebas = [...new Set(row.inscripciones.map((i) => i.pruebaNombre || i.PruebaNombre).filter(Boolean))];
-            return {
-                ...row,
-                pagado: row.inscripciones.length > 0 && row.inscripciones.every((i) => i.pagado || i.Pagado),
-                pruebasCount: pruebas.length || row.inscripciones.length,
-            };
-        })
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-};
 
 const PagosClubSection = () => {
     const { user } = useAuth();
@@ -80,11 +38,12 @@ const PagosClubSection = () => {
     // Data states
     const [clubInfo, setClubInfo] = useState(null);
     const [atletas, setAtletas] = useState([]);
-    const [inscripciones, setInscripciones] = useState([]);
+    const [cobrosEvento, setCobrosEvento] = useState({ cobros: [], eventos: [] });
+    const [errorCobrosEvento, setErrorCobrosEvento] = useState('');
+    const [eventoCobroInicial, setEventoCobroInicial] = useState(null);
 
     // Search filters
     const [searchAtleta, setSearchAtleta] = useState('');
-    const [searchInscripcion, setSearchInscripcion] = useState('');
 
     useEffect(() => {
         loadData();
@@ -104,18 +63,22 @@ const PagosClubSection = () => {
             const athletesData = await AtletaService.getByClub(clubId);
             setAtletas(athletesData);
 
-            // Fetch inscriptions and filter for this club
-            const inscRes = await api.get(ENDPOINTS.INSCRIPCIONES.BASE);
-            const clubInscripciones = inscRes.data.filter(i => {
-                const athClubId = i.participanteClubId || (i.participante && i.participante.clubId);
-                return athClubId === clubId || i.clubId === clubId;
-            });
-            setInscripciones(clubInscripciones);
+            await loadCobrosEvento();
         } catch (err) {
             console.error("Error loading club payment data:", err);
             showAlert('error', 'Error al cargar los datos de pagos del club.');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const loadCobrosEvento = async () => {
+        try {
+            setCobrosEvento(await CobrosEventoService.get());
+            setErrorCobrosEvento('');
+        } catch (err) {
+            console.error('Error loading event payments:', err);
+            setErrorCobrosEvento('No se pudieron cargar los pagos de eventos.');
         }
     };
 
@@ -157,19 +120,12 @@ const PagosClubSection = () => {
     };
 
     // Derived statistics
-    const getAtletasDeudoresCount = () => {
-        return atletas.filter(a => !a.pagoAfiliacionAlDia).length;
-    };
+    const cobrosPorAtleta = agruparCobrosPorAtleta(cobrosEvento.cobros);
+    const getCobrosAtleta = (a) => cobrosPorAtleta.get(String(a.participanteId ?? a.id)) || [];
+    const getInscripcionesPendientesCount = () => cobrosEvento.cobros.filter(esDeudaEvento).length;
 
-    const getInscripcionesPendientesCount = () => {
-        const estadoPorAtletaEvento = new Map();
-        inscripciones.forEach((i) => {
-            const eventoKey = i.eventoId ?? i.eventoNombre ?? i.EventoNombre ?? 'evento';
-            const key = `${eventoKey}|${atletaInscripcionKey(i)}`;
-            if (!estadoPorAtletaEvento.has(key)) estadoPorAtletaEvento.set(key, true);
-            if (!(i.pagado || i.Pagado)) estadoPorAtletaEvento.set(key, false);
-        });
-        return Array.from(estadoPorAtletaEvento.values()).filter((pagado) => !pagado).length;
+    const getAtletasDeudoresCount = () => {
+        return atletas.filter(a => !a.pagoAfiliacionAlDia || getCobrosAtleta(a).some(esDeudaEvento)).length;
     };
 
     // Filter lists
@@ -181,43 +137,6 @@ const PagosClubSection = () => {
             a.dni ?? a.Dni ?? a.documento ?? a.Documento,
         )
     );
-
-    const filteredInscripciones = inscripciones.filter((i) =>
-        matchesSearch(
-            searchInscripcion,
-            i.participanteNombreCompleto ?? i.ParticipanteNombreCompleto,
-            i.eventoNombre ?? i.EventoNombre,
-            i.pruebaNombre ?? i.PruebaNombre,
-        )
-    );
-
-    const inscripcionesPorEvento = React.useMemo(() => {
-        const groups = new Map();
-        filteredInscripciones.forEach((ins) => {
-            const nombre = (ins.eventoNombre || ins.EventoNombre || 'Evento sin nombre').trim();
-            const eventoId = ins.eventoId ?? ins.EventoId ?? null;
-            const key = eventoId != null ? `id-${eventoId}` : `nombre-${nombre.toLowerCase()}`;
-            if (!groups.has(key)) {
-                groups.set(key, {
-                    key,
-                    nombre,
-                    fecha: ins.fechaEvento || ins.fechaInicioEvento || ins.FechaEvento || null,
-                    inscripciones: [],
-                });
-            }
-            const group = groups.get(key);
-            group.inscripciones.push(ins);
-            const insFecha = ins.fechaEvento || ins.fechaInicioEvento || ins.FechaEvento;
-            if (insFecha) group.fecha = insFecha;
-        });
-        return Array.from(groups.values())
-            .map((group) => ({ ...group, atletas: agruparAtletasPorInscripciones(group.inscripciones) }))
-            .sort((a, b) => {
-                const diff = parseFechaMs(b.fecha) - parseFechaMs(a.fecha);
-                if (diff !== 0) return diff;
-                return a.nombre.localeCompare(b.nombre, 'es');
-            });
-    }, [filteredInscripciones]);
 
     const isAlDia = clubInfo?.pagoAfiliacionAlDia || clubInfo?.PagoAfiliacionAlDia;
 
@@ -358,7 +277,7 @@ const PagosClubSection = () => {
                 </button>
                 <button 
                     className={`tab-btn ${activeTab === 'inscripciones' ? 'active' : ''}`}
-                    onClick={() => setActiveTab('inscripciones')}
+                    onClick={() => { setEventoCobroInicial(null); setActiveTab('inscripciones'); }}
                     style={{
                         background: 'none',
                         border: 'none',
@@ -374,7 +293,7 @@ const PagosClubSection = () => {
                         gap: '0.5rem'
                     }}
                 >
-                    <Calendar size={18} /> Inscripciones a Eventos
+                    <Calendar size={18} /> Eventos
                 </button>
             </div>
 
@@ -497,12 +416,13 @@ const PagosClubSection = () => {
                                             <th style={{ padding: '1rem' }}>DNI</th>
                                             <th style={{ padding: '1rem' }}>Categoría</th>
                                             <th style={{ padding: '1rem' }}>Estado de Pago</th>
+                                            <th style={{ padding: '1rem' }}>Debe</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {filteredAtletas.length === 0 ? (
                                             <tr>
-                                                <td colSpan="4" style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-secondary)' }}>
+                                                <td colSpan="5" style={{ textAlign: 'center', padding: '2rem', color: 'var(--color-text-secondary)' }}>
                                                     No se encontraron atletas.
                                                 </td>
                                             </tr>
@@ -531,6 +451,18 @@ const PagosClubSection = () => {
                                                             {atleta.pagoAfiliacionAlDia ? 'Al Día' : 'Pendiente / En Mora'}
                                                         </span>
                                                     </td>
+                                                    <td style={{ padding: '1rem' }}>
+                                                        <div className="ce-athlete-debts">
+                                                            {!atleta.pagoAfiliacionAlDia && <span className="ce-text-debt" style={{ fontSize: '0.82rem', fontWeight: 600 }}>Cuota de afiliación</span>}
+                                                            <DeudasEventosAtleta
+                                                                cobros={getCobrosAtleta(atleta)}
+                                                                onOpen={(c) => { setEventoCobroInicial(c); setActiveTab('inscripciones'); }}
+                                                            />
+                                                            {atleta.pagoAfiliacionAlDia && !getCobrosAtleta(atleta).some(esDeudaEvento) && (
+                                                                <span className="ce-text-ok" style={{ fontSize: '0.82rem', fontWeight: 600 }}>Al día</span>
+                                                            )}
+                                                        </div>
+                                                    </td>
                                                 </tr>
                                             ))
                                         )}
@@ -540,103 +472,17 @@ const PagosClubSection = () => {
                         </div>
                     )}
 
-                    {/* TAB 3: PAGOS DE INSCRIPCION */}
+                    {/* EVENTOS TAB */}
                     {activeTab === 'inscripciones' && (
-                        <div>
-                            <div className="search-bar-container mb-md" style={{ display: 'flex', gap: '1rem' }}>
-                                <div style={{ position: 'relative', flex: 1 }}>
-                                    <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-dim)' }} />
-                                    <input 
-                                        type="text" 
-                                        placeholder="Buscar por atleta o evento..." 
-                                        className="admin-input with-search-icon" 
-                                        value={searchInscripcion}
-                                        onChange={e => setSearchInscripcion(e.target.value)}
-                                        style={{ paddingLeft: '2.5rem', width: '100%', boxSizing: 'border-box' }}
-                                    />
-                                </div>
-                            </div>
-
-                            {inscripcionesPorEvento.length === 0 ? (
-                                <div className="admin-grid-card glass-effect pagos-evento-empty">
-                                    No se encontraron inscripciones.
-                                </div>
-                            ) : (
-                                <div className="pagos-eventos-list">
-                                    {inscripcionesPorEvento.map((grupo) => {
-                                        const pagadas = grupo.atletas.filter(a => a.pagado).length;
-                                        const pendientes = grupo.atletas.length - pagadas;
-                                        const fechaLabel = formatFechaEvento(grupo.fecha);
-                                        return (
-                                            <article key={grupo.key} className="pagos-evento-card glass-effect">
-                                                <header className="pagos-evento-card-header">
-                                                    <div className="pagos-evento-card-title-wrap">
-                                                        <span className="pagos-evento-card-icon">
-                                                            <Calendar size={18} />
-                                                        </span>
-                                                        <span>
-                                                            <h3 className="pagos-evento-card-title">{grupo.nombre}</h3>
-                                                            {fechaLabel && (
-                                                                <span className="pagos-evento-card-meta">
-                                                                    <span><Calendar size={12} /> {fechaLabel}</span>
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                    </div>
-                                                    <div className="pagos-evento-card-aside">
-                                                        <span className="pagos-evento-stat">{grupo.atletas.length} insc.</span>
-                                                        <span className="pagos-evento-stat is-success">{pagadas} pagadas</span>
-                                                        <span className={`pagos-evento-stat ${pendientes > 0 ? 'is-warning' : 'is-success'}`}>
-                                                            {pendientes > 0 ? `${pendientes} impagas` : 'Al día'}
-                                                        </span>
-                                                    </div>
-                                                </header>
-                                                <div className="pagos-evento-card-body">
-                                                    <table className="custom-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                                        <thead>
-                                                            <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)', textAlign: 'left' }}>
-                                                                <th style={{ padding: '1rem' }}>Atleta</th>
-                                                                <th style={{ padding: '1rem' }}>Pruebas</th>
-                                                                <th style={{ padding: '1rem' }}>Estado de Pago</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {grupo.atletas.map(atleta => (
-                                                                <tr key={atleta.key} style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.03)' }}>
-                                                                    <td style={{ padding: '1rem' }}>
-                                                                        <strong>{atleta.nombre}</strong>
-                                                                    </td>
-                                                                    <td style={{ padding: '1rem' }}>
-                                                                        {atleta.pruebasCount} {atleta.pruebasCount === 1 ? 'prueba' : 'pruebas'}
-                                                                    </td>
-                                                                    <td style={{ padding: '1rem' }}>
-                                                                        <span className={`badge-pill ${atleta.pagado ? 'positive' : 'warning'}`} style={{
-                                                                            padding: '4px 10px',
-                                                                            borderRadius: '20px',
-                                                                            fontSize: '0.75rem',
-                                                                            fontWeight: 700,
-                                                                            display: 'inline-flex',
-                                                                            alignItems: 'center',
-                                                                            gap: '0.35rem',
-                                                                            background: atleta.pagado ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                                                                            color: atleta.pagado ? '#10B981' : '#F59E0B',
-                                                                            boxShadow: atleta.pagado ? '0 0 10px rgba(16, 185, 129, 0.2)' : '0 0 10px rgba(245, 158, 11, 0.2)'
-                                                                        }}>
-                                                                            {atleta.pagado ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
-                                                                            {atleta.pagado ? 'Abonado' : 'Impago'}
-                                                                        </span>
-                                                                    </td>
-                                                                </tr>
-                                                            ))}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            </article>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
+                        <PagosEventos
+                            key={eventoCobroInicial ? `${eventoCobroInicial.participanteId}-${eventoCobroInicial.id}` : 'eventos'}
+                            data={cobrosEvento}
+                            error={errorCobrosEvento}
+                            onReload={loadCobrosEvento}
+                            initialEvento={eventoCobroInicial?.eventoId || ''}
+                            initialParticipante={eventoCobroInicial?.participanteId ?? null}
+                            onClearParticipante={() => setEventoCobroInicial(null)}
+                        />
                     )}
 
                 </div>

@@ -65,6 +65,8 @@ const GestionEventosSection = () => {
         nombre: '',
         fecha: '',
         fechaFin: '',
+        precioBase: '',
+        fechaLimitePago: '',
         fechaFinInscripciones: '',
         fechaLimiteCambiosDelegados: '',
         cambiosDelegadosHabilitados: true,
@@ -278,6 +280,10 @@ const GestionEventosSection = () => {
         if (!form.fecha) errors.push("Fecha de Inicio");
         if (!form.fechaFin) errors.push("Fecha de Finalización");
         if (!form.ubicacion || !form.ubicacion.trim()) errors.push("Ubicación / Pista");
+        if (form.precioBase === '' || form.precioBase == null || !Number.isFinite(Number(form.precioBase)) ||
+            Number(form.precioBase) < 0 || Number(form.precioBase) > 100000000) {
+            errors.push("Costo de inscripción por atleta (ingresá 0 si es gratuito)");
+        }
         
         if (form.fecha && form.fechaFin && new Date(form.fechaFin) < new Date(form.fecha)) {
             errors.push("La fecha de fin debe ser posterior o igual a la de inicio");
@@ -304,6 +310,9 @@ const GestionEventosSection = () => {
             modalidad: isModalidadMaraton(form.modalidad) ? 'Maraton' : 'Velocidad',
             fechaFinInscripciones: datetimeLocalToIso(form.fechaFinInscripciones),
             fechaLimiteCambiosDelegados: datetimeLocalToIso(form.fechaLimiteCambiosDelegados),
+            precioBase: Number(form.precioBase),
+            fechaLimitePago: form.fechaLimitePago || null,
+            actualizarFechaLimitePago: true,
         };
 
         try {
@@ -333,6 +342,8 @@ const GestionEventosSection = () => {
             fechaFin: evento.fechaFin ? evento.fechaFin.substring(0, 10) : '',
             fechaFinInscripciones: toDatetimeLocalValue(evento.fechaFinInscripciones),
             fechaLimiteCambiosDelegados: toDatetimeLocalValue(evento.fechaLimiteCambiosDelegados),
+            precioBase: evento.precioBase ?? 0,
+            fechaLimitePago: evento.fechaLimitePago ? evento.fechaLimitePago.substring(0, 10) : '',
             cambiosDelegadosHabilitados: evento.cambiosDelegadosHabilitados ?? true,
             ubicacion: evento.ubicacion || '',
             descripcion: evento.descripcion || '',
@@ -420,6 +431,8 @@ const GestionEventosSection = () => {
                                     fechaFin: '',
                                     fechaFinInscripciones: '',
                                     fechaLimiteCambiosDelegados: '',
+                                    precioBase: '',
+                                    fechaLimitePago: '',
                                     cambiosDelegadosHabilitados: true,
                                     ubicacion: '',
                                     descripcion: '',

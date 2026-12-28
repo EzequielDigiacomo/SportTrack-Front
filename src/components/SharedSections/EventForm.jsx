@@ -152,6 +152,54 @@ const EventForm = ({ initialData, onCancel, onSubmit, onChange, saving, isEditin
                     </div>
 
                     <div className="form-section">
+                        <h4>Cobro de Inscripción al Evento</h4>
+                        <div className="form-row">
+                            <div className="form-group">
+                                <label htmlFor="evento-precio-base">Costo de inscripción por atleta ($)</label>
+                                <input
+                                    id="evento-precio-base"
+                                    type="number"
+                                    min="0"
+                                    max="100000000"
+                                    step="0.01"
+                                    required
+                                    value={initialData.precioBase ?? ''}
+                                    onChange={(e) => onChange('precioBase', e.target.value)}
+                                    placeholder="Ej: 15000"
+                                />
+                                <small style={{ display: 'block', opacity: 0.7 }}>
+                                    Se cobra una sola vez por atleta, sin importar cuántas pruebas dispute. Ingresá 0 si el evento es gratuito.
+                                    {isEditing && ' Los cambios se aplican a los cobros pendientes.'}
+                                </small>
+                            </div>
+                            <div className="form-group">
+                                <label htmlFor="evento-fecha-limite-pago">Fecha límite de pago</label>
+                                <input
+                                    id="evento-fecha-limite-pago"
+                                    type="date"
+                                    value={initialData.fechaLimitePago || initialData.fechaFin || initialData.fecha || ''}
+                                    onChange={(e) => onChange('fechaLimitePago', e.target.value)}
+                                />
+                                <small style={{ display: 'block', opacity: 0.7 }}>
+                                    {initialData.fechaLimitePago
+                                        ? 'Fecha personalizada para abonar la inscripción.'
+                                        : 'Por defecto, hasta el último día del evento.'}
+                                </small>
+                                {initialData.fechaLimitePago && (
+                                    <button
+                                        type="button"
+                                        className="btn-admin-secondary"
+                                        style={{ marginTop: '0.4rem', alignSelf: 'flex-start' }}
+                                        onClick={() => onChange('fechaLimitePago', '')}
+                                    >
+                                        Usar último día del evento
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="form-section">
                         <h4>Estado y Reglas Básicas</h4>
                         <div className="form-group">
                             <label>Estado del Evento</label>

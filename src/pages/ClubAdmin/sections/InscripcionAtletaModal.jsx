@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { PruebaService } from '../../../services/ConfigService';
 import AtletaService from '../../../services/AtletaService';
 import InscripcionService from '../../../services/InscripcionService';
+import EventoService from '../../../services/EventoService';
+import { formatDiaEvento, formatMontoEvento } from '../../../components/SharedSections/pagosEventosUtils';
 import { useAuth } from '../../../context/AuthContext';
 import { matchesSearch } from '../../../utils/authHelpers';
 import ConfirmDialog from '../../../components/Common/ConfirmDialog';
@@ -25,6 +27,16 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
     const [saving, setSaving] = useState(false);
     const [msg, setMsg] = useState(null);
     const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null });
+    const [eventoCobro, setEventoCobro] = useState(evento);
+
+    useEffect(() => {
+        let cancelled = false;
+        setEventoCobro(evento);
+        EventoService.getById(evento.id)
+            .then((data) => { if (!cancelled && data) setEventoCobro(data); })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [evento]);
 
     const CATEGORIA_COLORS = {
         1: { bg: 'rgba(239, 68, 68, 0.15)', text: '#ef4444' },
@@ -279,6 +291,24 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                 </div>
 
                 {msg && <div className={`alert-msg ${msg.type}`}>{msg.text}</div>}
+                {eventoCobro?.precioBase != null && (
+                    <div style={{
+                        padding: '10px 15px',
+                        marginBottom: '1rem',
+                        borderRadius: '8px',
+                        background: 'rgba(59, 130, 246, 0.12)',
+                        border: '1px solid rgba(59, 130, 246, 0.3)',
+                        fontSize: '0.88rem'
+                    }}>
+                        {Number(eventoCobro.precioBase) > 0 ? (
+                            <>
+                                <strong>Inscripción al evento: {formatMontoEvento(eventoCobro.precioBase)} por atleta.</strong>
+                                {' '}Se cobra una sola vez, independientemente de la cantidad de pruebas.
+                                {' '}Pagar hasta el {formatDiaEvento(eventoCobro.fechaLimitePago || eventoCobro.fechaFin || eventoCobro.fecha)}.
+                            </>
+                        ) : <strong>Inscripción gratuita.</strong>}
+                    </div>
+                )}
                 {!modoAdmin && !pagoAfiliacionAlDia && (
                     <div className="alert-msg error" style={{
                         background: 'rgba(239, 68, 68, 0.15)',
