@@ -18,7 +18,10 @@ import GestionResultadosSection from '../../components/SharedSections/GestionRes
 import { Users, Calendar, LayoutTemplate, Trophy, ArrowLeft, Info, Activity, Timer, DollarSign, ShieldAlert, Mail, ClipboardList, Replace } from 'lucide-react';
 import MensajesSection from '../Shared/MensajesSection';
 import useUnreadMessages from '../../hooks/useUnreadMessages';
+import { areInscripcionesAbiertas } from '../../utils/inscripcionUtils';
 import './Dashboard.css';
+
+const asList = (value) => (Array.isArray(value) ? value : []);
  
 const ClubDashboard = () => {
     const navigate = useNavigate();
@@ -36,25 +39,31 @@ const ClubDashboard = () => {
         if (!isRoot) return;
         
         const loadDashboardData = async () => {
+            const clubId = user.clubId ?? user.ClubId;
             try {
-                // 1. Obtener eventos próximos primero
-                const allProximos = await EventoService.getProximos();
-                // Controles y eventos oficiales juntos en el dashboard.
-                const proximos = allProximos || [];
-                const controles = (allProximos || []).filter(e => e.nombre?.toLowerCase().includes('control'));
-                
+                // Misma lista que "Eventos de la Federación", contando solo inscripciones abiertas.
+                const eventos = asList(await EventoService.getAll());
+                const disponibles = eventos.filter(areInscripcionesAbiertas);
+                const controles = eventos.filter(e => (e.nombre || e.Nombre || '').toLowerCase().includes('control'));
+                setStats(prev => ({
+                    ...prev,
+                    events: disponibles.length,
+                    controles: controles.length
+                }));
+
                 let activityItems = [];
                 let athleteActivity = [];
                 let inscriptionsActivity = [];
  
-                if (user.clubId) {
-                    // 2. Obtener datos del club
-                    const clubData = await ClubService.getById(user.clubId);
+                if (clubId) {
+                    try {
+                        // 2. Obtener datos del club
+                        const clubData = await ClubService.getById(clubId);
                     setClubName(clubData.nombre || clubData.Nombre);
                     setPagoAfiliacionAlDia(clubData.pagoAfiliacionAlDia !== undefined ? clubData.pagoAfiliacionAlDia : clubData.PagoAfiliacionAlDia);
                     
                     // 3. Obtener total de atletas (para los contadores en cards)
-                    const atletas = await AtletaService.getByClub(user.clubId);
+                    const atletas = asList(await AtletaService.getByClub(clubId));
                     setStats(prev => ({ ...prev, athletes: atletas.length }));
  
                     // 4. Actividad Reciente de Atletas
@@ -69,13 +78,13 @@ const ClubDashboard = () => {
                     }));
  
                     // 5. Cargar inscripciones del club para los eventos próximos
-                    if (proximos.length > 0) {
+                    if (disponibles.length > 0) {
                         try {
                             const results = await Promise.all(
-                                proximos.map(async (evento) => {
+                                disponibles.map(async (evento) => {
                                     try {
                                         const [inscripciones, pruebas] = await Promise.all([
-                                            InscripcionService.getByEventoAndClub(evento.id, user.clubId),
+                                            InscripcionService.getByEventoAndClub(evento.id, clubId),
                                             PruebaService.getByEvento(evento.id)
                                         ]);
                                         return { evento, inscripciones, pruebas };
@@ -131,17 +140,14 @@ const ClubDashboard = () => {
                             console.error("Error loading inscriptions activity", e);
                         }
                     }
+                    } catch (e) {
+                        console.error("Error loading club dashboard data", e);
+                    }
                 }
                 
-                setStats(prev => ({ 
-                    ...prev, 
-                    events: proximos.length,
-                    controles: controles.length
-                }));
-                
                 let eventActivity = [];
-                if (proximos.length > 0) {
-                    eventActivity = proximos.slice(0, 2).map(e => ({
+                if (disponibles.length > 0) {
+                    eventActivity = disponibles.slice(0, 2).map(e => ({
                         id: `evento-${e.id}`,
                         tipo: 'Evento',
                         titulo: 'Evento Próximo',

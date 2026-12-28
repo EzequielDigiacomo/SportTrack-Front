@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
     Plus,
     Calendar,
+    CalendarClock,
     MapPin,
     Settings,
     ArrowLeft,
@@ -13,6 +14,7 @@ import {
 import EventoService from '../../services/EventoService';
 import { PruebaService, CategoriaService, BoteService, DistanciaService } from '../../services/ConfigService';
 import ConfigurarPruebasModal from './ConfigurarPruebasModal';
+import CronogramaAutomaticoSection from './CronogramaAutomaticoSection';
 import GestionResultadosSection from './GestionResultadosSection';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import ClubService from '../../services/ClubService';
@@ -46,7 +48,7 @@ const GestionEventosSection = () => {
     const [loading, setLoading] = useState(true);
     const [view, setView] = useState('lista'); // 'lista', 'crear', 'editar', 'dashboard'
     const [selectedEvento, setSelectedEvento] = useState(null);
-    const [activeSubView, setActiveSubView] = useState(null); // 'schedule', 'startlist', 'resultados'
+    const [activeSubView, setActiveSubView] = useState(null); // 'schedule', 'cronograma', 'startlist', 'resultados'
     const [clubes, setClubes] = useState([]);
     const [federaciones, setFederaciones] = useState([]);
     const scopeFedId = useMemo(
@@ -129,6 +131,10 @@ const GestionEventosSection = () => {
                 else if (e.state.panel === 'config' || e.state.panel === 'schedule') {
                     setView('dashboard');
                     setActiveSubView('schedule');
+                }
+                else if (e.state.panel === 'cronograma') {
+                    setView('dashboard');
+                    setActiveSubView('cronograma');
                 }
                 else if (e.state.panel === 'startlist') {
                     setView('dashboard');
@@ -223,6 +229,7 @@ const GestionEventosSection = () => {
 
     const handleOpenDashboard = async (evento) => {
         setSelectedEvento(evento);
+        setActiveSubView(null);
         window.history.pushState({ panel: 'dashboard', evento }, '');
         setView('dashboard');
         try {
@@ -248,6 +255,23 @@ const GestionEventosSection = () => {
         }
         window.history.pushState({ panel: 'schedule', evento: eventoForView }, '');
         setActiveSubView('schedule');
+    };
+
+    const handleOpenCronograma = async () => {
+        let eventoForView = selectedEvento;
+        try {
+            if (selectedEvento?.id) {
+                const fresh = await EventoService.getById(selectedEvento.id);
+                if (fresh) {
+                    eventoForView = { ...selectedEvento, ...fresh };
+                    setSelectedEvento(eventoForView);
+                }
+            }
+        } catch (e) {
+            console.warn('No se pudo refrescar el evento antes del cronograma automático', e);
+        }
+        window.history.pushState({ panel: 'cronograma', evento: eventoForView }, '');
+        setActiveSubView('cronograma');
     };
 
     const handleFieldChange = (name, value) => {
@@ -645,6 +669,7 @@ const GestionEventosSection = () => {
                             onClick={() => {
                                 setView('lista');
                                 setSelectedEvento(null);
+                                setActiveSubView(null);
                                 window.history.pushState(null, '');
                             }}
                             title="Volver a la lista"
@@ -676,7 +701,7 @@ const GestionEventosSection = () => {
                                 </div>
                             </div>
 
-                            <div className="dashboard-grid dashboard-grid-3col">
+                            <div className="dashboard-grid dashboard-grid-4col">
                                 <div className="dashboard-card glass-effect clickable" onClick={handleOpenConfig}>
                                     <div className="card-icon"><Calendar size={32} /></div>
                                     <h3>1. Armar Schedule</h3>
@@ -698,6 +723,11 @@ const GestionEventosSection = () => {
                                     <h3>3. Result List</h3>
                                     <p>Ver resultados finales, generar reportes y exportar PDFs de la competencia.</p>
                                 </div>
+                                <div className="dashboard-card glass-effect clickable" onClick={handleOpenCronograma}>
+                                    <div className="card-icon"><CalendarClock size={32} /></div>
+                                    <h3>4. Cronograma automático</h3>
+                                    <p>Generar el cronograma completo, revisarlo y ajustar horarios antes de publicarlo.</p>
+                                </div>
                             </div>
                         </>
                     ) : selectedEvento ? (
@@ -713,6 +743,7 @@ const GestionEventosSection = () => {
                                 </button>
                                 <h3 style={{ margin: 0 }}>
                                     {activeSubView === 'schedule' && `Armar Schedule — ${selectedEvento.nombre}`}
+                                    {activeSubView === 'cronograma' && `Cronograma automático — ${selectedEvento.nombre}`}
                                     {activeSubView === 'startlist' && 'Gestión de Start List y Sorteos'}
                                     {activeSubView === 'tiempos' && 'Carga de Tiempos Oficiales'}
                                     {activeSubView === 'resultados' && 'Resultados Finales y Reportes'}
@@ -722,6 +753,11 @@ const GestionEventosSection = () => {
                                 <ConfigurarPruebasModal
                                     evento={selectedEvento}
                                     onClose={() => window.history.back()}
+                                    onRefresh={loadEventos}
+                                />
+                            ) : activeSubView === 'cronograma' ? (
+                                <CronogramaAutomaticoSection
+                                    evento={selectedEvento}
                                     onRefresh={loadEventos}
                                 />
                             ) : (

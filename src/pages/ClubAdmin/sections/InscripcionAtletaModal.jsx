@@ -25,6 +25,7 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
     const [selectionsMap, setSelectionsMap] = useState({});
     const [inscripcionesActuales, setInscripcionesActuales] = useState([]);
     const [saving, setSaving] = useState(false);
+    const [progresoEnvio, setProgresoEnvio] = useState(null);
     const [msg, setMsg] = useState(null);
     const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null });
     const [eventoCobro, setEventoCobro] = useState(evento);
@@ -191,6 +192,42 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
         });
     };
 
+    const armarPayloadInscripcion = (eventoPruebaId, tripulacion, maxRequired) => {
+        const payload = {
+            eventoPruebaId: Number(eventoPruebaId) || eventoPruebaId,
+            numeroCompetidor: String(tripulacion[0].id),
+            participanteId: tripulacion[0].id,
+        };
+        if (maxRequired > 1) {
+            payload.tripulantes = tripulacion.slice(1).map((atleta, idx) => ({
+                participanteId: atleta.id,
+                posicionEnBote: idx + 2,
+            }));
+        }
+        return payload;
+    };
+
+    const armarEnviosDePrueba = (eventoPruebaId, atletas, maxRequired) => {
+        const envios = [];
+        for (let i = 0; i < atletas.length; i += maxRequired) {
+            envios.push(armarPayloadInscripcion(eventoPruebaId, atletas.slice(i, i + maxRequired), maxRequired));
+        }
+        return envios;
+    };
+
+    const enviarInscripcionesConProgreso = async (envios) => {
+        setProgresoEnvio({ enviadas: 0, total: envios.length });
+        for (let i = 0; i < envios.length; i++) {
+            await InscripcionService.create(envios[i]);
+            setProgresoEnvio({ enviadas: i + 1, total: envios.length });
+        }
+    };
+
+    const cerrarModal = () => {
+        if (saving) return;
+        onClose();
+    };
+
     const handleConfirmInscripcion = async () => {
         if (!modoAdmin && !pagoAfiliacionAlDia) {
             setMsg({ type: 'error', text: 'El registro de nuevas inscripciones está deshabilitado por afiliación anual vencida.' });
@@ -204,33 +241,12 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
             return;
         }
 
+        const envios = armarEnviosDePrueba(selectedPrueba.id, selectedAtletas, maxRequired);
         setSaving(true);
         try {
-            // Dividir los atletas seleccionados en grupos (botes)
-            const botes = [];
-            for (let i = 0; i < selectedAtletas.length; i += maxRequired) {
-                botes.push(selectedAtletas.slice(i, i + maxRequired));
-            }
+            await enviarInscripcionesConProgreso(envios);
 
-            // Enviar una inscripción por cada bote
-            for (const tripulacion of botes) {
-                const payload = {
-                    eventoPruebaId: selectedPrueba.id,
-                    numeroCompetidor: String(tripulacion[0].id),
-                    participanteId: tripulacion[0].id
-                };
-
-                if (maxRequired > 1) {
-                    payload.tripulantes = tripulacion.slice(1).map((a, idx) => ({
-                        participanteId: a.id,
-                        posicionEnBote: idx + 2
-                    }));
-                }
-
-                await InscripcionService.create(payload);
-            }
-
-            setMsg({ type: 'success', text: `¡${botes.length} inscripción(es) realizada(s) con éxito en ${selectedPrueba.prueba.categoria.nombre}!` });
+            setMsg({ type: 'success', text: `¡${envios.length} inscripción(es) realizada(s) con éxito en ${selectedPrueba.prueba.categoria.nombre}!` });
             await loadInscripcionesClub();
             
             // Limpiar las selecciones de esta prueba y volver al modo de selección de prueba
@@ -245,6 +261,48 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
             setMsg({ type: 'error', text: getUserFacingError(err, 'No se pudo completar la inscripción.') });
         } finally {
             setSaving(false);
+            setProgresoEnvio(null);
+        }
+    };
+
+    const handleConfirmTodas = async () => {
+        if (hasAnyIncompleteSelection) {
+            setMsg({ type: 'error', text: 'Hay pruebas con botes incompletos. Completá cada tripulación antes de confirmar.' });
+            return;
+        }
+
+        const envios = [];
+        let pruebasListas = 0;
+        for (const pId of pruebasConSeleccionPendiente) {
+            const ep = pruebasHabilitadas.find(ph => String(ph.id) === String(pId));
+            if (!ep) continue;
+
+            const atletas = selectionsMap[pId] || [];
+            const maxReq = getMaxTripulantes(ep.prueba.bote?.tipo);
+            if (atletas.length % maxReq !== 0) continue;
+
+            envios.push(...armarEnviosDePrueba(pId, atletas, maxReq));
+            pruebasListas++;
+        }
+
+        if (envios.length === 0) {
+            setMsg({ type: 'error', text: 'No hay inscripciones pendientes para confirmar.' });
+            return;
+        }
+
+        setSaving(true);
+        try {
+            await enviarInscripcionesConProgreso(envios);
+            setMsg({ type: 'success', text: `¡Se confirmaron inscripciones para ${pruebasListas} pruebas correctamente!` });
+            setSelectionsMap({});
+            setSelectedPrueba(null);
+            await loadInscripcionesClub();
+            setTimeout(() => setMsg(null), 3000);
+        } catch (err) {
+            setMsg({ type: 'error', text: getUserFacingError(err, 'No se pudo completar la inscripción.') });
+        } finally {
+            setSaving(false);
+            setProgresoEnvio(null);
         }
     };
 
@@ -334,6 +392,10 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
         return { esElegible, razonNoElegible, esRefuerzoK4 };
     };
 
+    const porcentajeEnvio = progresoEnvio?.total
+        ? Math.round((progresoEnvio.enviadas / progresoEnvio.total) * 100)
+        : 0;
+
     const atletasVisibles = !selectedPrueba ? [] : atletasClub.filter((atleta) => {
         if (!matchesSearch(
             athleteSearch,
@@ -350,7 +412,7 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
             <div className="inscripcion-modal glass-effect fade-in">
                 <div className="modal-header">
                     <h2>{modoAdmin ? 'Carga de atletas (federación)' : 'Inscripción Atletas'}: {evento.nombre}</h2>
-                    <button className="btn-close" onClick={onClose}>&times;</button>
+                    <button className="btn-close" onClick={cerrarModal} disabled={saving}>&times;</button>
                 </div>
 
                 {msg && <div className={`alert-msg ${msg.type}`}>{msg.text}</div>}
@@ -594,7 +656,7 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                         )}
                     </div>
                     <div style={{ display: 'flex', gap: '0.8rem' }}>
-                        <button className="btn-admin-secondary" onClick={onClose}>Cerrar</button>
+                        <button className="btn-admin-secondary" onClick={cerrarModal} disabled={saving}>Cerrar</button>
                         
                         {/* Botón de Confirmar Todo (Solo si hay múltiples pruebas con selecciones) */}
                         {pruebasConSeleccionPendiente.length > 1 && (
@@ -603,55 +665,9 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                                 style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: 'none' }}
                                 disabled={saving || (!modoAdmin && !pagoAfiliacionAlDia) || hasAnyIncompleteSelection}
                                 title={hasAnyIncompleteSelection ? 'Completá todos los botes antes de confirmar' : ''}
-                                onClick={async () => {
-                                    if (hasAnyIncompleteSelection) {
-                                        setMsg({ type: 'error', text: 'Hay pruebas con botes incompletos. Completá cada tripulación antes de confirmar.' });
-                                        return;
-                                    }
-                                    setSaving(true);
-                                    const pruebasConSeleccion = pruebasConSeleccionPendiente;
-                                    let exitos = 0;
-                                    try {
-                                        for (const pId of pruebasConSeleccion) {
-                                            const ep = pruebasHabilitadas.find(ph => String(ph.id) === String(pId));
-                                            if (!ep) continue;
-                                            
-                                            const atletas = selectionsMap[pId];
-                                            const maxReq = getMaxTripulantes(ep.prueba.bote?.tipo);
-                                            
-                                            if (atletas.length % maxReq === 0) {
-                                                for (let i = 0; i < atletas.length; i += maxReq) {
-                                                    const trip = atletas.slice(i, i + maxReq);
-                                                    const payload = {
-                                                        eventoPruebaId: parseInt(pId),
-                                                        numeroCompetidor: String(trip[0].id),
-                                                        participanteId: trip[0].id
-                                                    };
-                                                    if (maxReq > 1) {
-                                                        payload.tripulantes = trip.slice(1).map((a, idx) => ({
-                                                            participanteId: a.id,
-                                                            posicionEnBote: idx + 2
-                                                        }));
-                                                    }
-                                                    await InscripcionService.create(payload);
-                                                }
-                                                exitos++;
-                                            }
-                                        }
-                                        
-                                        setMsg({ type: 'success', text: `¡Se confirmaron inscripciones para ${exitos} pruebas correctamente!` });
-                                        setSelectionsMap({});
-                                        setSelectedPrueba(null);
-                                        await loadInscripcionesClub();
-                                        setTimeout(() => setMsg(null), 3000);
-                                    } catch (err) {
-                                        setMsg({ type: 'error', text: getUserFacingError(err, 'No se pudo completar la inscripción.') });
-                                    } finally {
-                                        setSaving(false);
-                                    }
-                                }}
+                                onClick={handleConfirmTodas}
                             >
-                                ✅ Confirmar TODAS las Pendientes
+                                {saving ? 'Procesando...' : '✅ Confirmar TODAS las Pendientes'}
                             </button>
                         )}
 
@@ -677,6 +693,29 @@ const InscripcionAtletaModal = ({ evento, onClose, pagoAfiliacionAlDia = true, m
                         </button>
                     </div>
                 </div>
+
+                {progresoEnvio && (
+                    <div className="inscripcion-progreso-overlay" role="status" aria-live="polite">
+                        <div className="inscripcion-progreso-card">
+                            <div className="inscripcion-progreso-spinner" />
+                            <h3>Enviando inscripciones</h3>
+                            <p className="inscripcion-progreso-conteo">
+                                {progresoEnvio.enviadas} de {progresoEnvio.total}
+                            </p>
+                            <div className="inscripcion-progreso-track">
+                                <div
+                                    className="inscripcion-progreso-fill"
+                                    style={{ width: `${porcentajeEnvio}%` }}
+                                />
+                            </div>
+                            <div className="inscripcion-progreso-stats">
+                                <span>Completado {porcentajeEnvio}%</span>
+                                <strong>Falta {100 - porcentajeEnvio}%</strong>
+                            </div>
+                            <p className="inscripcion-progreso-hint">La carga sigue en curso. Esperá a que termine.</p>
+                        </div>
+                    </div>
+                )}
             </div>
 
             <ConfirmDialog 

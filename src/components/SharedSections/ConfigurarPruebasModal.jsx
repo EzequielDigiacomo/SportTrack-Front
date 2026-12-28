@@ -64,7 +64,15 @@ const CATEGORIA_COLORS = {
     11: { bg: 'rgba(255, 255, 255, 0.1)', text: '#fff', border: '1px solid #6366f1' }
 };
 
-const getISODatePart = (dateString) => dateString ? dateString.substring(0, 10) : '';
+const getISODatePart = (dateString) => {
+    if (!dateString) return '';
+    const raw = String(dateString);
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime()) && raw.includes('T')) {
+        return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+    }
+    return raw.substring(0, 10);
+};
 
 const getEpGrupoId = (ep) => pick(ep, 'grupoLargadaId', 'GrupoLargadaId') || null;
 
@@ -184,6 +192,8 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
     const [dragPruebaId, setDragPruebaId] = useState(null);
     const [dragOverPruebaId, setDragOverPruebaId] = useState(null);
     const [reordering, setReordering] = useState(false);
+    const [confirmLimpiar, setConfirmLimpiar] = useState(false);
+    const [limpiando, setLimpiando] = useState(false);
 
     const pruebasParaCronograma = useMemo(
         () => collapsePruebasByLargada(pruebasActuales),
@@ -413,6 +423,55 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
             const updated = await PruebaService.getByEvento(evento.id);
             setPruebasActuales(updated);
         } catch (err) { console.error(err); }
+    };
+
+    const inscriptosEnPruebas = (pruebasActuales || []).reduce(
+        (sum, ep) => sum + (Number(ep.cantidadInscritos || ep.CantidadInscritos) || 0),
+        0
+    );
+
+    const pedirLimpiarPruebas = () => {
+        if (!pruebasActuales.length || limpiando || saving) return;
+        if (inscriptosEnPruebas > 0) {
+            setModalConfig({
+                show: true,
+                title: 'No se pueden limpiar',
+                message: 'Hay pruebas con inscriptos. Sacá esas inscripciones antes de borrar el cronograma.',
+                type: 'warning',
+            });
+            return;
+        }
+        setConfirmLimpiar(true);
+    };
+
+    const limpiarPruebas = async () => {
+        if (limpiando) return;
+        setLimpiando(true);
+        try {
+            const ids = [...new Set((pruebasActuales || []).map((ep) => ep?.id).filter(Boolean))];
+            for (const id of ids) {
+                await PruebaService.deleteAssign(id);
+            }
+            localStorage.removeItem(`sporttrack-cronograma-auto-${evento.id}`);
+            setPruebasActuales([]);
+            setFasesLive([]);
+            setConfirmLimpiar(false);
+            await onRefresh?.();
+        } catch (err) {
+            console.error(err);
+            setModalConfig({
+                show: true,
+                title: 'No se pudieron limpiar las pruebas',
+                message: getUserFacingError(err, 'No se pudieron borrar todas las pruebas. Volvé a intentar.'),
+                type: 'warning',
+            });
+            try {
+                const updated = await PruebaService.getByEvento(evento.id);
+                setPruebasActuales(Array.isArray(updated) ? updated : []);
+            } catch (_) { /* ignore */ }
+        } finally {
+            setLimpiando(false);
+        }
     };
 
     const buildPruebaUpdatePayload = (ep, fechaHora) => {
@@ -799,6 +858,15 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
                                                 </small>
                                                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                     <button
+                                                        type="button"
+                                                        className="btn-limpiar-pruebas"
+                                                        onClick={pedirLimpiarPruebas}
+                                                        disabled={!pruebasActuales.length || limpiando || saving || reordering}
+                                                        title="Borra todas las pruebas del evento para volver a generar el cronograma"
+                                                    >
+                                                        Limpiar pruebas
+                                                    </button>
+                                                    <button
                                                         className="btn-admin-secondary"
                                                         onClick={() => PdfExportService.exportProgramaInicial(itemsFinales, evento || 'Evento', { audiencia: 'clubes' })}
                                                         style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}
@@ -977,6 +1045,17 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
             </div>
 
             <ConfirmDialog isOpen={modalConfig.show} title={modalConfig.title} message={modalConfig.message} onConfirm={() => setModalConfig({ show: false })} onClose={() => setModalConfig({ show: false })} />
+            <ConfirmDialog
+                isOpen={confirmLimpiar}
+                title="Limpiar pruebas"
+                message={`Se van a borrar las ${pruebasActuales.length} pruebas de este evento. Después podés regenerar el cronograma.`}
+                confirmText="Limpiar pruebas"
+                cancelText="Cancelar"
+                type="danger"
+                loading={limpiando}
+                onConfirm={limpiarPruebas}
+                onClose={() => { if (!limpiando) setConfirmLimpiar(false); }}
+            />
         </div>
     );
 };

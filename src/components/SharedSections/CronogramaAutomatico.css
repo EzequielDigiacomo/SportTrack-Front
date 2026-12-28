@@ -1,0 +1,339 @@
+.cronograma-auto {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.cronograma-auto-toolbar {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    align-items: flex-start;
+    padding: 1rem 1.1rem;
+    border-radius: 12px;
+    flex-wrap: wrap;
+}
+
+.cronograma-auto-kicker {
+    margin: 0 0 0.35rem;
+    color: var(--color-primary);
+    font-weight: 700;
+    font-size: 0.82rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.cronograma-auto-hint {
+    margin: 0;
+    color: var(--color-text-dim, #94a3b8);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    max-width: 720px;
+}
+
+.cronograma-auto-actions {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.cronograma-auto-actions button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.cronograma-auto-orden {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1rem 1.1rem;
+    border-radius: 12px;
+}
+
+.cronograma-auto-orden-selects,
+.cronograma-auto-orden-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    align-items: flex-end;
+}
+
+.cronograma-auto-orden label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    color: var(--color-text-dim, #94a3b8);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.cronograma-auto-orden select {
+    min-width: 140px;
+    background: var(--color-bg-secondary, #0f172a);
+    color: var(--color-text-primary, #e5e7eb);
+    border: 1px solid var(--color-surface-hover);
+    border-radius: 8px;
+    padding: 0.45rem 0.55rem;
+    font: inherit;
+    text-transform: none;
+    font-weight: 500;
+}
+
+.cronograma-auto-orden-lista {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.cronograma-auto-orden-lista li {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--color-surface-hover);
+    border-radius: 8px;
+}
+
+.cronograma-auto-orden-pos {
+    min-width: 4.5rem;
+    color: var(--color-primary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.cronograma-auto-orden-lista strong {
+    flex: 1;
+}
+
+.cronograma-auto-orden-mover {
+    display: inline-flex;
+    gap: 0.3rem;
+}
+
+.cronograma-auto-orden-mover button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--color-surface-hover);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-text-primary, #e5e7eb);
+    cursor: pointer;
+}
+
+.cronograma-auto-orden-mover button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.cronograma-auto-note,
+.cronograma-auto-error,
+.cronograma-auto-ok,
+.cronograma-auto-status,
+.cronograma-auto-empty {
+    padding: 0.8rem 1rem;
+    border-radius: 10px;
+    font-size: 0.9rem;
+}
+
+.cronograma-auto-note {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+}
+
+.cronograma-auto-error {
+    background: rgba(239, 68, 68, 0.12);
+    color: #f87171;
+}
+
+.cronograma-auto-ok,
+.cronograma-auto-status.ok {
+    background: rgba(16, 185, 129, 0.12);
+    color: #10b981;
+}
+
+.cronograma-auto-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cronograma-auto-status.warn {
+    background: rgba(245, 158, 11, 0.12);
+    color: #f59e0b;
+}
+
+.cronograma-auto-empty {
+    text-align: center;
+    color: var(--color-text-dim, #94a3b8);
+    border: 1px solid var(--color-surface-hover);
+}
+
+.cronograma-auto-table-wrap {
+    overflow: auto;
+    border-radius: 12px;
+    border: 1px solid var(--color-surface-hover);
+}
+
+.cronograma-auto-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.cronograma-auto-table th,
+.cronograma-auto-table td {
+    padding: 0.7rem 0.8rem;
+    border-bottom: 1px solid var(--color-surface-hover);
+    text-align: left;
+    vertical-align: top;
+}
+
+.cronograma-auto-table th {
+    color: var(--color-text-dim, #94a3b8);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+}
+
+.cronograma-auto-table input {
+    background: var(--color-bg-secondary, #0f172a);
+    color: var(--color-text-primary, #e5e7eb);
+    border: 1px solid var(--color-surface-hover);
+    border-radius: 8px;
+    padding: 0.4rem 0.5rem;
+    font: inherit;
+}
+
+.cronograma-auto-table tr.has-issue td {
+    background: rgba(245, 158, 11, 0.06);
+}
+
+.cronograma-auto-badge {
+    display: inline-flex;
+    border-radius: 999px;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.cronograma-auto-badge.ok {
+    background: rgba(16, 185, 129, 0.14);
+    color: #10b981;
+}
+
+.cronograma-auto-badge.warn {
+    background: rgba(245, 158, 11, 0.16);
+    color: #f59e0b;
+}
+
+.cronograma-auto-issues {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.cronograma-auto-issues small {
+    color: var(--color-text-dim, #94a3b8);
+    line-height: 1.35;
+}
+
+.cronograma-auto-inscritos {
+    display: inline-flex;
+    border-radius: 999px;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.cronograma-auto-inscritos.empty {
+    background: rgba(148, 163, 184, 0.14);
+    color: #94a3b8;
+}
+
+.cronograma-auto-inscritos.has {
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+}
+
+.cronograma-auto-seleccion {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.8rem;
+    flex-wrap: wrap;
+    padding: 0.8rem 0.9rem;
+    border-bottom: 1px solid var(--color-surface-hover);
+    color: var(--color-text-dim, #94a3b8);
+    font-size: 0.85rem;
+}
+
+.cronograma-auto-seleccion .btn-admin-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.cronograma-auto-acciones {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.cronograma-auto-table input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #f87171;
+    cursor: pointer;
+}
+
+.cronograma-auto-table input[type="checkbox"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.cronograma-auto-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--color-surface-hover);
+    border-radius: 8px;
+    background: transparent;
+    color: #f87171;
+    cursor: pointer;
+}
+
+.cronograma-auto-delete:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+    .cronograma-auto-table thead {
+        display: none;
+    }
+
+    .cronograma-auto-table,
+    .cronograma-auto-table tbody,
+    .cronograma-auto-table tr,
+    .cronograma-auto-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .cronograma-auto-table tr {
+        padding: 0.6rem 0;
+        border-bottom: 1px solid var(--color-surface-hover);
+    }
+}

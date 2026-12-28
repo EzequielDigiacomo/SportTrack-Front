@@ -68,8 +68,12 @@ const SchedulerService = {
 
         const gapRecuperacionMinutos = gapRecuperacionMs / 60000;
 
+        const valorHorario = (item) => (
+            item.fechaHoraProgramada || item.time || item.fechaHoraOriginal || item.prueba?.fechaHora || item.raw?.fechaHora || item.raw?.fechaHoraProgramada
+        );
+
         const getMinutesOfDay = (item) => {
-            const val = item.fechaHoraProgramada || item.time || item.fechaHoraOriginal || item.prueba?.fechaHora || item.raw?.fechaHora;
+            const val = valorHorario(item);
             if (!val) return 480;
 
             const date = new Date(val);
@@ -80,6 +84,37 @@ const SchedulerService = {
             const match = String(val).match(/(\d{2}):(\d{2})/);
             if (match) return parseInt(match[1]) * 60 + parseInt(match[2]);
             return 480; // 08:00 default
+        };
+
+        const getTimeMs = (item) => {
+            const val = valorHorario(item);
+            const date = new Date(val);
+            if (!isNaN(date.getTime())) return date.getTime();
+            return getMinutesOfDay(item) * 60 * 1000;
+        };
+
+        const fechaLocalDeItem = (item) => {
+            const val = valorHorario(item);
+            const date = new Date(val);
+            if (!isNaN(date.getTime())) {
+                return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+            }
+            const match = String(val || '').match(/^(\d{4}-\d{2}-\d{2})/);
+            return match ? match[1] : '';
+        };
+
+        const diasEntreFechas = (desde, hasta) => {
+            if (!desde || !hasta) return 0;
+            const a = new Date(`${desde}T12:00:00`);
+            const b = new Date(`${hasta}T12:00:00`);
+            if (isNaN(a.getTime()) || isNaN(b.getTime())) return 0;
+            return Math.round((b.getTime() - a.getTime()) / 86400000);
+        };
+
+        const sumarDiasLocal = (fecha, dias) => {
+            const d = new Date(`${fecha}T12:00:00`);
+            d.setDate(d.getDate() + dias);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         };
 
         const getPruebaId = (item) => {
@@ -106,13 +141,7 @@ const SchedulerService = {
             return item.numeroFase || 0;
         };
 
-        const getISODateStr = (item) => {
-            const val = item.time || item.fechaHoraOriginal || item.prueba?.fechaHora || item.raw?.fechaHora || item.raw?.fechaHoraProgramada;
-            if (val && String(val).includes('T')) {
-                return String(val).split('T')[0];
-            }
-            return new Date().toISOString().split('T')[0];
-        };
+        const getISODateStr = (item) => fechaLocalDeItem(item) || new Date().toISOString().split('T')[0];
 
         const parseMinutes = (horaStr) => {
             const [h, m] = horaStr.split(':').map(Number);
@@ -185,15 +214,20 @@ const SchedulerService = {
 
         // --- 4. DETERMINAR EL HORARIO DE INICIO ORIGINAL DE CADA CATEGORÍA ---
         const categoryStartTimes = {};
+        const categoryStartMs = {};
         Object.keys(itemsByPrueba).forEach(pId => {
             const firstItem = itemsByPrueba[pId][0];
             categoryStartTimes[pId] = getMinutesOfDay(firstItem);
+            categoryStartMs[pId] = getTimeMs(firstItem);
         });
 
-        // Listar las pruebas ordenadas por su hora de inicio original en la base de datos
+        // Ordenar por fecha y hora completas. Ordenar solo por hora del día mezcla el día siguiente.
         const sortedPruebaIds = Object.keys(itemsByPrueba).sort((a, b) => {
-            return categoryStartTimes[a] - categoryStartTimes[b];
+            return categoryStartMs[a] - categoryStartMs[b];
         });
+        const fechaBase = sortedPruebaIds.length > 0
+            ? fechaLocalDeItem(itemsByPrueba[sortedPruebaIds[0]][0])
+            : '';
 
         // --- 5. BUCLE DE PLANIFICACIÓN INTELIGENTE (GREEDY SCHEDULER) ---
         let cursorMinutos = sortedPruebaIds.length > 0 ? categoryStartTimes[sortedPruebaIds[0]] : inicioEventoMin;
@@ -357,6 +391,13 @@ const SchedulerService = {
 
             if (!selectedBlock) break;
 
+            const fechaBloque = fechaLocalDeItem(selectedBlock.items[0]);
+            const offsetBloque = diasEntreFechas(fechaBase, fechaBloque);
+            if (offsetBloque > currentDiaOffset) {
+                currentDiaOffset = offsetBloque;
+                cursorMinutos = inicioEventoMin;
+            }
+
             // --- 6. PROCESAR Y AGENDAR EL BLOQUE SELECCIONADO ---
             const pId = selectedBlock.pruebaId;
             categoryBlocks[pId].shift(); // Quitar de la cola
@@ -375,14 +416,11 @@ const SchedulerService = {
                 cursorMinutos = aplicarReceso(cursorMinutos);
 
                 const displayTime = formatMinutes(cursorMinutos);
-                
-                const baseDateStr = getISODateStr(item);
-                let finalDateStr = baseDateStr;
-                if (currentDiaOffset > 0) {
-                    const d = new Date(baseDateStr + 'T12:00:00');
-                    d.setDate(d.getDate() + currentDiaOffset);
-                    finalDateStr = d.toISOString().split('T')[0];
-                }
+
+                // El offset ya cuenta desde el primer día. Sumarlo otra vez a la fecha
+                // de la prueba corre el segundo día y el filtro queda vacío.
+                const baseDateStr = fechaBase || getISODateStr(item);
+                const finalDateStr = sumarDiasLocal(baseDateStr, currentDiaOffset);
                 const timeCalculatedStr = `${finalDateStr}T${displayTime}:00`;
 
                 resultados.push({
