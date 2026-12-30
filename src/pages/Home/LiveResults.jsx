@@ -1180,7 +1180,7 @@ const LiveResults = () => {
                                         }, {})
                                     ).map(([etapaName, etapaFases]) => (
                                         <div key={etapaName} className="etapa-group" style={{ marginBottom: '1rem' }}>
-                                            <div className="etapa-label" style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)', marginBottom: '0.5rem', textTransform: 'uppercase' }}>
+                                            <div className="etapa-label" style={{ fontSize: '0.8rem', color: 'var(--color-text-dim)', marginBottom: '0.5rem', textTransform: 'uppercase', fontWeight: 700 }}>
                                                 {etapaName}
                                             </div>
                                             <div className="phase-tabs" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>

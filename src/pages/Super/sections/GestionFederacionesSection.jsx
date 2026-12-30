@@ -8,6 +8,7 @@ import { useAlert } from '../../../hooks/useAlert';
 import { useAuth } from '../../../context/AuthContext';
 import { getUserFacingError } from '../../../utils/userFacingError';
 import '../../../components/SharedSections/AdminSections.css';
+import './GestionFederacionesSection.css';
 
 const GestionFederacionesSection = () => {
     const navigate = useNavigate();
@@ -285,35 +286,16 @@ const GestionFederacionesSection = () => {
                                 gap: '1.5rem'
                             }}>
                                 {filteredFederaciones.map(fed => (
-                                    <div key={fed.id} className="glass-effect" style={{
-                                        padding: '1.5rem',
-                                        borderRadius: '16px',
-                                        border: '1px solid rgba(255,255,255,0.08)',
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        justifyContent: 'space-between',
-                                        minHeight: '240px',
-                                        background: 'rgba(255,255,255,0.03)'
-                                    }}>
+                                    <div key={fed.id} className="glass-effect fed-card">
                                         <div>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
-                                                    <div style={{
-                                                        width: '40px',
-                                                        height: '40px',
-                                                        borderRadius: '8px',
-                                                        background: 'rgba(59, 130, 246, 0.15)',
-                                                        color: '#60a5fa',
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        fontWeight: 'bold'
-                                                    }}>
+                                                    <div className="fed-card-sigla">
                                                         {fed.sigla || 'FED'}
                                                     </div>
                                                     <div>
-                                                        <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-text)' }}>{fed.nombre}</h3>
-                                                        <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>ID: {fed.id}</p>
+                                                        <h3 className="fed-card-name">{fed.nombre}</h3>
+                                                        <p className="fed-card-id">ID: {fed.id}</p>
                                                     </div>
                                                 </div>
                                             </div>
@@ -332,8 +314,8 @@ const GestionFederacionesSection = () => {
                                                     textAlign: 'center',
                                                 }}>
                                                     <Award size={13} style={{ color: '#eab308', marginBottom: '2px' }} />
-                                                    <div style={{ fontSize: '0.68rem', color: 'var(--color-text-secondary)', lineHeight: 1.2 }}>Plan</div>
-                                                    <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={fed.planNombre}>
+                                                    <div className="fed-card-stat-label">Plan</div>
+                                                    <div className="fed-card-stat-value" title={fed.planNombre}>
                                                         {fed.planNombre}
                                                     </div>
                                                 </div>
@@ -345,8 +327,8 @@ const GestionFederacionesSection = () => {
                                                     textAlign: 'center',
                                                 }}>
                                                     <Building2 size={13} style={{ color: '#60a5fa', marginBottom: '2px' }} />
-                                                    <div style={{ fontSize: '0.68rem', color: 'var(--color-text-secondary)', lineHeight: 1.2 }}>Clubes</div>
-                                                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-text)' }}>{fed.cantidadClubes}</div>
+                                                    <div className="fed-card-stat-label">Clubes</div>
+                                                    <div className="fed-card-stat-value">{fed.cantidadClubes}</div>
                                                 </div>
                                                 <div style={{
                                                     padding: '0.45rem 0.5rem',
@@ -356,12 +338,12 @@ const GestionFederacionesSection = () => {
                                                     textAlign: 'center',
                                                 }}>
                                                     <Users size={13} style={{ color: '#34d399', marginBottom: '2px' }} />
-                                                    <div style={{ fontSize: '0.68rem', color: 'var(--color-text-secondary)', lineHeight: 1.2 }}>Atletas</div>
-                                                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-text)' }}>{fed.cantidadAtletas}</div>
+                                                    <div className="fed-card-stat-label">Atletas</div>
+                                                    <div className="fed-card-stat-value">{fed.cantidadAtletas}</div>
                                                 </div>
                                             </div>
 
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem', color: 'var(--color-text-secondary)', marginBottom: '0.75rem' }}>
+                                            <div className="fed-card-meta">
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                                     <Mail size={13} />
                                                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{fed.email || 'Sin email'}</span>
@@ -402,7 +384,7 @@ const GestionFederacionesSection = () => {
                                             <LayoutDashboard size={15} /> Ver Dashboard
                                         </button>
 
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.85rem' }}>
+                                        <div className="fed-card-footer">
                                             <button 
                                                 onClick={() => handleToggleStatus(fed)}
                                                 style={{

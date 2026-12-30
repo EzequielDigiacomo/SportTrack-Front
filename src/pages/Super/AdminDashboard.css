@@ -439,20 +439,8 @@
 }
 
 .admin-content-wrapper {
-    max-width: 1100px;
+    max-width: 1480px;
     margin: 0 auto;
-}
-
-.admin-content-wrapper:has(.gestion-eventos-section) {
-    max-width: 1480px;
-}
-
-.admin-content-wrapper:has(.login-grid-container) {
-    max-width: 1480px;
-}
-
-.admin-content-wrapper:has(.club-grid-container) {
-    max-width: 1480px;
 }
 
 /* HOME DE ADMIN */

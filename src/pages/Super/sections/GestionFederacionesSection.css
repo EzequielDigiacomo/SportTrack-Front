@@ -1,0 +1,93 @@
+.fed-card {
+    padding: 1.5rem;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 240px;
+}
+
+.fed-card-sigla {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    border: 1px solid rgba(59, 130, 246, 0.28);
+}
+
+.fed-card-name {
+    margin: 0;
+    font-size: 1.1rem;
+    color: var(--color-text-primary);
+}
+
+.fed-card-id {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--color-text-secondary);
+}
+
+.fed-card-stat-label {
+    font-size: 0.68rem;
+    color: var(--color-text-secondary);
+    line-height: 1.2;
+    font-weight: 600;
+}
+
+.fed-card-stat-value {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fed-card-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    color: var(--color-text-secondary);
+    margin-bottom: 0.75rem;
+}
+
+.fed-card-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--color-border);
+    padding-top: 0.85rem;
+}
+
+[data-theme='light'] .fed-card {
+    background: #ffffff;
+    border: 1.5px solid #64748b;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+[data-theme='light'] .fed-card-sigla {
+    background: rgba(30, 58, 138, 0.1);
+    color: #1e3a8a;
+    border-color: rgba(30, 58, 138, 0.35);
+}
+
+[data-theme='light'] .fed-card-name,
+[data-theme='light'] .fed-card-stat-value {
+    color: #020617;
+}
+
+[data-theme='light'] .fed-card-id,
+[data-theme='light'] .fed-card-stat-label,
+[data-theme='light'] .fed-card-meta {
+    color: #0f172a;
+}
+
+[data-theme='light'] .fed-card-footer {
+    border-top-color: #94a3b8;
+}

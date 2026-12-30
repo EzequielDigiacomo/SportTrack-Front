@@ -357,7 +357,7 @@
 }
 
 [data-theme='light'] .p-name {
-    color: #334155 !important;
+    color: #0f172a !important;
 }
 
 .p-phase-name {
@@ -367,7 +367,7 @@
 }
 
 [data-theme='light'] .p-phase-name {
-    color: #0f172a !important;
+    color: #020617 !important;
 }
 
 /* Results Main Area */
@@ -454,9 +454,9 @@
     border-color: rgba(148, 163, 184, 0.2);
 }
 [data-theme='light'] .status-label.scheduled {
-    color: #475569 !important;
-    background: rgba(71, 85, 105, 0.1) !important;
-    border-color: rgba(71, 85, 105, 0.2) !important;
+    color: #0f172a !important;
+    background: rgba(15, 23, 42, 0.08) !important;
+    border-color: #64748b !important;
 }
 
 .table-responsive {
@@ -670,7 +670,9 @@
 }
 
 [data-theme='light'] .phase-tab {
-    border-color: #cbd5e1;
+    border-color: #64748b;
+    color: #0f172a;
+    background: #ffffff;
 }
 
 .phase-tab:hover {
@@ -1131,8 +1133,8 @@
 }
 
 [data-theme='light'] .sidebar-pagination {
-    background: rgba(0, 0, 0, 0.02);
-    border-color: rgba(0, 0, 0, 0.08);
+    background: #ffffff;
+    border: 1.5px solid #64748b;
 }
 
 .pagination-info {
@@ -1156,9 +1158,9 @@
 }
 
 [data-theme='light'] .pagination-arrow-btn {
-    border-color: rgba(0, 0, 0, 0.1);
-    background: rgba(0, 0, 0, 0.04);
-    color: var(--color-text-primary);
+    border-color: #64748b;
+    background: #f8fafc;
+    color: #020617;
 }
 
 .pagination-arrow-btn:disabled {
@@ -1197,9 +1199,9 @@
 }
 
 [data-theme='light'] .live-badge.status-grey {
-    background: rgba(71, 85, 105, 0.1) !important;
-    color: #475569 !important;
-    border-color: rgba(71, 85, 105, 0.2) !important;
+    background: rgba(15, 23, 42, 0.08) !important;
+    color: #0f172a !important;
+    border-color: #64748b !important;
 }
 
 [data-theme='light'] .live-badge.status-red {
@@ -1208,9 +1210,21 @@
     border-color: rgba(185, 28, 28, 0.2) !important;
 }
 
+[data-theme='light'] .pruebas-sidebar,
+[data-theme='light'] .results-content,
+[data-theme='light'] .no-prueba-selected {
+    background: #ffffff !important;
+    border: 1.5px solid #64748b !important;
+}
+
+[data-theme='light'] .prueba-v-item {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
 [data-theme='light'] .prueba-v-item:hover {
-    background: rgba(0, 0, 0, 0.03) !important;
-    border-color: rgba(0, 0, 0, 0.08) !important;
+    background: #f1f5f9 !important;
+    border-color: #475569 !important;
 }
 
 [data-theme='light'] .prueba-v-item.active {
@@ -1253,12 +1267,30 @@
 }
 
 [data-theme='light'] .pos-row td {
-    border-color: #cbd5e1 !important;
+    border-color: #94a3b8 !important;
 }
 
 [data-theme='light'] .results-table th {
-    color: var(--color-text-secondary) !important;
+    color: #0f172a !important;
     font-weight: 800 !important;
+}
+
+[data-theme='light'] .gender-tag {
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
+[data-theme='light'] .etapa-label {
+    color: #1e293b !important;
+    font-weight: 700;
+}
+
+[data-theme='light'] .fase-time {
+    color: #0f172a !important;
+}
+
+[data-theme='light'] .pagination-info {
+    color: #0f172a !important;
 }
 
 [data-theme='light'] .club-badge {
@@ -1268,7 +1300,7 @@
 }
 
 [data-theme='light'] .pos-number {
-    color: #334155 !important;
+    color: #0f172a !important;
 }
 
 [data-theme='light'] .diff-cell {

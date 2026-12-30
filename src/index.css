@@ -103,6 +103,7 @@
   --color-text-secondary: #8b949e;
   --color-text-muted: #6e7681;
   --color-text-dim: #484f58;
+  --color-text: var(--color-text-primary);
   --color-on-primary: #f0f6fc;
   
   --color-accent: #eab308;
@@ -135,15 +136,16 @@
   --color-bg-tertiary: #cbd5e1;
   --color-surface: #ffffff;
   --color-surface-hover: #f1f5f9;
-  --color-border: #cbd5e1;
+  --color-border: #64748b;
   --color-calendar-cell-border: rgba(15, 23, 42, 0.22);
   --color-calendar-cell-bg: rgba(15, 23, 42, 0.02);
   
-  /* Text Colors - Pure High Contrast */
-  --color-text-primary: #0f172a; /* slate-900 */
-  --color-text-secondary: #334155; /* slate-700 */
-  --color-text-muted: #64748b; /* slate-500 */
-  --color-text-dim: #94a3b8; /* slate-400 */
+  /* Text Colors - darker, closer to black for light mode */
+  --color-text-primary: #020617;
+  --color-text-secondary: #0f172a;
+  --color-text-muted: #1e293b;
+  --color-text-dim: #334155;
+  --color-text: var(--color-text-primary);
   --color-on-primary: #ffffff; /* Pure white for text on dark backgrounds */
 
   /* Functional Colors - Deep & Dark for Light Mode */
@@ -304,8 +306,9 @@ a:hover {
 }
 
 [data-theme='light'] .glass-effect {
-  background: rgba(0, 0, 0, 0.05);
-  border: 1px solid var(--color-border);
+  background: #ffffff;
+  border: 1.5px solid #64748b;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
 }
 
 /* Animations */
