@@ -46,6 +46,7 @@ class TimingSignalRService {
         this._globalRaceStartedCallback = null;
         this._globalRaceInReviewCallback = null;
         this._globalRaceOfficializedCallback = null;
+        this._globalStartListUpdatedCallback = null;
         this._lapRecordedCallback = null;
         this._paymentCallback = null;
         this._resultadoActualizadoCallback = null;
@@ -210,6 +211,12 @@ class TimingSignalRService {
         };
         this.connection.on("globalRaceOfficialized", handleGlobalRaceOfficialized);
         this.connection.on("globalraceofficialized", handleGlobalRaceOfficialized);
+
+        const handleGlobalStartListUpdated = (payload) => {
+            if (this._globalStartListUpdatedCallback) this._globalStartListUpdatedCallback(payload || {});
+        };
+        this.connection.on("globalStartListUpdated", handleGlobalStartListUpdated);
+        this.connection.on("globalstartlistupdated", handleGlobalStartListUpdated);
 
         this.connection.on("LapRecorded", (resultadoId, time) => {
             if (this._lapRecordedCallback) this._lapRecordedCallback(resultadoId, time);
@@ -577,6 +584,10 @@ class TimingSignalRService {
 
     onGlobalRaceOfficialized(callback) {
         this._globalRaceOfficializedCallback = callback;
+    }
+
+    onGlobalStartListUpdated(callback) {
+        this._globalStartListUpdatedCallback = callback;
     }
 
     onRaceInReview(callback) {

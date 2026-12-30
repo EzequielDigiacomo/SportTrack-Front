@@ -259,6 +259,25 @@ const StarterDashboard = () => {
                     });
                 });
 
+                timingSignalRService.onGlobalStartListUpdated(async (payload) => {
+                    if (!isMounted || !selectedEvento?.id) return;
+                    const eventoId = payload?.eventoId ?? payload?.EventoId;
+                    if (eventoId && String(eventoId) !== String(selectedEvento.id)) return;
+                    try {
+                        const data = await FaseService.getByEvento(selectedEvento.id, { refresh: true });
+                        if (!isMounted) return;
+                        const sorted = mapFasesFromApi(data);
+                        setFases(sorted);
+                        const currentId = selectedFase?.id;
+                        if (currentId) {
+                            const fresh = sorted.find((f) => String(f.id) === String(currentId));
+                            if (fresh) setSelectedFase(fresh);
+                        }
+                    } catch (err) {
+                        console.error('No se pudo actualizar la start list:', err);
+                    }
+                });
+
                 timingSignalRService.onGlobalResultStatusUpdated((resId, status) => {
                     if (!isMounted) return;
 

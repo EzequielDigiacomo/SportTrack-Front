@@ -2,8 +2,10 @@ import api from './api';
 import { ENDPOINTS } from '../utils/constants';
 
 const FaseService = {
-    getByEventoPrueba: async (eventoPruebaId) => {
-        const response = await api.get(ENDPOINTS.FASES.BY_EVENTO_PRUEBA(eventoPruebaId));
+    getByEventoPrueba: async (eventoPruebaId, { refresh = false } = {}) => {
+        const response = await api.get(ENDPOINTS.FASES.BY_EVENTO_PRUEBA(eventoPruebaId), {
+            params: { _ts: Date.now(), ...(refresh ? { refresh: true } : {}) },
+        });
         return response.data;
     },
     generar: async (eventoPruebaId) => {

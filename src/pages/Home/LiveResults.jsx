@@ -174,7 +174,7 @@ const LiveResults = () => {
 
     const reloadPhasesOnly = async () => {
         try {
-            const allFasesData = await FaseService.getByEvento(id);
+            const allFasesData = await FaseService.getByEvento(id, { refresh: true });
             const sortedAllFases = [...allFasesData].sort((a, b) => {
                 const timeA = new Date(a.fechaHoraProgramada || a.FechaHoraProgramada).getTime();
                 const timeB = new Date(b.fechaHoraProgramada || b.FechaHoraProgramada).getTime();
@@ -235,6 +235,13 @@ const LiveResults = () => {
             }
         });
 
+        timingSignalRService.onGlobalStartListUpdated((payload) => {
+            const eventoId = payload?.eventoId ?? payload?.EventoId;
+            if (eventoId && String(eventoId) !== String(id)) return;
+            reloadPhasesOnly();
+            setRefreshResultsCounter(prev => prev + 1);
+        });
+
         timingSignalRService.onGlobalResultStatusUpdated((resultadoId, status) => {
             console.log(`[SignalR] Result status updated globally: ${resultadoId} -> ${status}`);
             setRefreshResultsCounter(prev => prev + 1);
@@ -260,6 +267,7 @@ const LiveResults = () => {
         return () => {
             timingSignalRService.onGlobalTimeReceived(null);
             timingSignalRService.onTimeReceived(null);
+            timingSignalRService.onGlobalStartListUpdated(null);
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, selectedFase, liveRealtimeEnabled]);
@@ -345,7 +353,7 @@ const LiveResults = () => {
             setLoading(true);
             try {
                 // 1. Cargamos las FASES de la prueba (incluyendo sus resultados anidados)
-                const data = await FaseService.getByEventoPrueba(selectedPrueba.id);
+                const data = await FaseService.getByEventoPrueba(selectedPrueba.id, { refresh: refreshResultsCounter > 0 });
                 setFases(data || []);
 
                 // 2. Aplanamos todos los resultados de todas las fases en un solo estado

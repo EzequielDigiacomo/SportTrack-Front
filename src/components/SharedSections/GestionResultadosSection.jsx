@@ -93,7 +93,7 @@ const GestionResultadosSection = ({ preselectedEventoId, defaultTab, isEmbedded,
         openReiniciarDialog, closeReiniciarDialog, confirmReiniciarFase, reiniciarDialog,
         handleGenerarManual,
         handleRecalcularCronograma, handleSelectRegata,
-        loadDatosPrueba, setMessage,
+        loadDatosPrueba, loadCronograma, setMessage,
         handleUpdateFaseDetails,
         setFases,
         confirmDialog, closeConfirmDialog
@@ -223,6 +223,36 @@ const GestionResultadosSection = ({ preselectedEventoId, defaultTab, isEmbedded,
         setIsRaceRunning(false);
         clearInterval(timerRef.current);
     };
+
+    React.useEffect(() => {
+        if (!selectedEvento) return undefined;
+
+        const lowerRol = (user?.rol || user?.Rol || user?.role || '').toLowerCase();
+        const isJudgeOrAdminUser = lowerRol.includes('control') || lowerRol.includes('juez') || lowerRol.includes('admin') || lowerRol.includes('largador') || lowerRol.includes('cronometrista');
+        if (isBronce && !isJudgeOrAdminUser) return undefined;
+
+        let isMounted = true;
+        const name = user?.nombreCompleto || user?.nombre || user?.username || "Control";
+        const sigRole = lowerRol.includes('admin') ? "Admin" : "Espectador";
+
+        timingSignalRService.onGlobalStartListUpdated((payload) => {
+            if (!isMounted) return;
+            const eventoId = payload?.eventoId ?? payload?.EventoId;
+            if (eventoId && String(eventoId) !== String(selectedEvento)) return;
+            loadCronograma(selectedEvento, { refresh: true });
+            if (selectedPrueba) loadDatosPrueba(selectedPrueba, { refresh: true });
+        });
+
+        timingSignalRService.connect(selectedEvento, null, name, sigRole).catch((err) => {
+            console.error("Error connecting to live sync:", err);
+        });
+
+        return () => {
+            isMounted = false;
+            timingSignalRService.onGlobalStartListUpdated(null);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedEvento, selectedPrueba, isBronce]);
 
     React.useEffect(() => {
         // Sync en tiempos/resultados; también si se usa sin viewMode (Admin / Super).
@@ -394,7 +424,6 @@ const GestionResultadosSection = ({ preselectedEventoId, defaultTab, isEmbedded,
                 timingSignalRService.onRaceInReview(markEnVerificacion);
                 timingSignalRService.onGlobalRaceInReview(markEnVerificacion);
 
-                // 7. Status Update (DNS/DNF/DSQ)
                 timingSignalRService.onGlobalResultStatusUpdated((resId, status) => {
                     if (!isMounted) return;
                     const idKey = String(resId);

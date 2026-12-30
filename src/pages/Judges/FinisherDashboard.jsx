@@ -310,6 +310,18 @@ const FinisherDashboard = () => {
                 );
                 if (cancelled) return;
 
+                timingSignalRService.onGlobalStartListUpdated(async (payload) => {
+                    if (cancelled || !selectedEvento?.id) return;
+                    const eventoId = payload?.eventoId ?? payload?.EventoId;
+                    if (eventoId && String(eventoId) !== String(selectedEvento.id)) return;
+                    try {
+                        const data = await FaseService.getByEvento(selectedEvento.id, { refresh: true });
+                        if (!cancelled) setFases(mapFasesFromApi(data));
+                    } catch (err) {
+                        console.error('No se pudo actualizar la start list:', err);
+                    }
+                });
+
                 // 2. LISTENERS GLOBALES (Siempre activos mientras estemos en el dashboard)
                 timingSignalRService.onGlobalRaceStarted(({ faseId, serverTime }) => {
                     const currentFase = selectedFaseRef.current;

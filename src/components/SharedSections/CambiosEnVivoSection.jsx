@@ -5,6 +5,7 @@ import FaseService from '../../services/FaseService';
 import AtletaService from '../../services/AtletaService';
 import ClubService from '../../services/ClubService';
 import InscripcionService from '../../services/InscripcionService';
+import timingSignalRService from '../../services/TimingSignalRService';
 import { PUBLIC_APP_URL } from '../../utils/constants';
 import { getUserFacingError } from '../../utils/userFacingError';
 import {
@@ -292,6 +293,22 @@ const CambiosEnVivoSection = () => {
         setSelectedSeatKey(null);
         setEditAthlete(null);
         setAddBoteOpen(false);
+    }, [eventoId]);
+
+    useEffect(() => {
+        if (!eventoId) return undefined;
+        let cancelled = false;
+        timingSignalRService.onGlobalStartListUpdated((payload) => {
+            if (cancelled) return;
+            const changedEventoId = payload?.eventoId ?? payload?.EventoId;
+            if (changedEventoId && String(changedEventoId) !== String(eventoId)) return;
+            refreshFase({ silent: true });
+        });
+        timingSignalRService.connect(eventoId, null, 'Cambios en vivo', 'Admin').catch(() => {});
+        return () => {
+            cancelled = true;
+            timingSignalRService.onGlobalStartListUpdated(null);
+        };
     }, [eventoId]);
 
     useEffect(() => {

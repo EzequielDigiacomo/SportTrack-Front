@@ -211,12 +211,12 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
         }
     };
 
-    const loadCronograma = async (eventoId) => {
+    const loadCronograma = async (eventoId, { refresh = false } = {}) => {
         const id = eventoId || selectedEvento;
         if (!id || id === 'undefined') return;
         
         try {
-            const data = await FaseService.getByEvento(id);
+            const data = await FaseService.getByEvento(id, { refresh });
             // Ordenar por instante real (Date), no por string ISO (falla al mezclar local vs UTC)
             setCronograma(sortByFechaHoraProgramada(data));
         } catch (error) {
@@ -224,13 +224,16 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
         }
     };
 
-    const loadDatosPrueba = async (pruebaId) => {
+    const loadDatosPrueba = async (pruebaId, { refresh = false } = {}) => {
         if (!pruebaId || pruebaId === "EventoPrueba") return;
         setLoading(true);
         try {
+            if (refresh && selectedEvento) {
+                await FaseService.getByEvento(selectedEvento, { refresh: true });
+            }
             const [inscs, fs] = await Promise.all([
                 InscripcionService.getByEventoPrueba(pruebaId),
-                FaseService.getByEventoPrueba(pruebaId)
+                FaseService.getByEventoPrueba(pruebaId, { refresh })
             ]);
             const rawInscs = inscs || [];
             
