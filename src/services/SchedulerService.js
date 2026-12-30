@@ -64,7 +64,8 @@ const SchedulerService = {
             horaFinReceso = "14:00",
             horaInicioFinales = config.horaInicioFinales || "10:30",
             usarGapVariable = config.usarGapVariable || false,
-            conservarDiasActuales = config.conservarDiasActuales !== false
+            conservarDiasActuales = config.conservarDiasActuales !== false,
+            fechaFin = config.fechaFin || config.FechaFin || null
         } = config;
 
         const gapRecuperacionMinutos = gapRecuperacionMs / 60000;
@@ -92,6 +93,11 @@ const SchedulerService = {
             const date = new Date(val);
             if (!isNaN(date.getTime())) return date.getTime();
             return getMinutesOfDay(item) * 60 * 1000;
+        };
+
+        const fechaSolo = (valor) => {
+            const match = String(valor || '').match(/^(\d{4}-\d{2}-\d{2})/);
+            return match ? match[1] : '';
         };
 
         const fechaLocalDeItem = (item) => {
@@ -237,6 +243,11 @@ const SchedulerService = {
         const fechaBase = sortedPruebaIds.length > 0
             ? fechaLocalDeItem(itemsByPrueba[sortedPruebaIds[0]][0])
             : '';
+        const fechaFinCalendario = fechaSolo(fechaFin);
+        const maxDiaOffset = fechaFinCalendario && fechaBase
+            ? Math.max(0, diasEntreFechas(fechaBase, fechaFinCalendario))
+            : null;
+        const puedePasarDeDia = () => maxDiaOffset == null || currentDiaOffset < maxDiaOffset;
 
         // --- 5. BUCLE DE PLANIFICACIÓN INTELIGENTE (GREEDY SCHEDULER) ---
         let cursorMinutos = sortedPruebaIds.length > 0 ? categoryStartTimes[sortedPruebaIds[0]] : inicioEventoMin;
@@ -361,9 +372,13 @@ const SchedulerService = {
                 let bestBlock = null;
 
                 notReadyBlocks.forEach(block => {
-                    // 1. Same-prueba recovery gap
+                    // 1. Same-prueba recovery gap. Si la etapa anterior fue otro día, el descanso ya se cumplió.
                     const lastFinishPrueba = lastStageFinishTime[block.pruebaId];
-                    let readyTimePrueba = lastFinishPrueba !== undefined ? lastFinishPrueba + gapRecuperacionMinutos : cursorMinutos;
+                    const lastOffsetPrueba = lastStageDiaOffset[block.pruebaId];
+                    let readyTimePrueba = cursorMinutos;
+                    if (lastFinishPrueba !== undefined && lastOffsetPrueba === currentDiaOffset) {
+                        readyTimePrueba = lastFinishPrueba + gapRecuperacionMinutos;
+                    }
 
                     // 2. Category-sex recovery gap
                     const { catId, sexId } = getCatAndSex(block.items[0]);
@@ -418,8 +433,8 @@ const SchedulerService = {
             for (let j = 0; j < selectedBlock.items.length; j++) {
                 const item = selectedBlock.items[j];
 
-                // Corte diario de fin de jornada
-                if (cursorMinutos >= finEventoMin) {
+                // Corte diario de fin de jornada. El último día del evento no abre una fecha posterior.
+                if (cursorMinutos >= finEventoMin && puedePasarDeDia()) {
                     currentDiaOffset++;
                     cursorMinutos = inicioEventoMin;
                 }

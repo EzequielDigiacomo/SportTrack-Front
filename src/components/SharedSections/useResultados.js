@@ -764,6 +764,8 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
             const horaFinEvento = eventoConfig?.horaFinEvento || eventoConfig?.HoraFinEvento || "18:00";
             const config = {
+                fechaInicio: eventoConfig?.fecha || eventoConfig?.Fecha,
+                fechaFin: eventoConfig?.fechaFin || eventoConfig?.FechaFin,
                 horaInicioEvento: eventoConfig?.horaInicioEvento || eventoConfig?.HoraInicioEvento || "08:00",
                 horaFinEvento,
                 gapEntrePruebas: eventoConfig?.gapEntrePruebas ?? eventoConfig?.GapEntrePruebas ?? 10,
@@ -802,14 +804,18 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
         };
         const horaFinMin = minutosDe(eventoConfig?.horaFinEvento || eventoConfig?.HoraFinEvento, '18:00');
         const [horaInicioH, horaInicioM] = String(eventoConfig?.horaInicioEvento || eventoConfig?.HoraInicioEvento || '08:00').split(':').map(Number);
+        const fechaFinEvento = String(eventoConfig?.fechaFin || eventoConfig?.FechaFin || '').slice(0, 10);
         const pasarAlDiaSiguienteSiCierra = (inicioMs) => {
             const inicio = new Date(inicioMs);
             if (Number.isNaN(inicio.getTime())) return inicioMs;
             const minutos = inicio.getHours() * 60 + inicio.getMinutes();
             if (minutos < horaFinMin) return inicioMs;
-            inicio.setDate(inicio.getDate() + 1);
-            inicio.setHours(horaInicioH || 8, horaInicioM || 0, 0, 0);
-            return inicio.getTime();
+            const siguiente = new Date(inicio);
+            siguiente.setDate(siguiente.getDate() + 1);
+            const fechaSiguiente = `${siguiente.getFullYear()}-${String(siguiente.getMonth() + 1).padStart(2, '0')}-${String(siguiente.getDate()).padStart(2, '0')}`;
+            if (fechaFinEvento && fechaSiguiente > fechaFinEvento) return inicioMs;
+            siguiente.setHours(horaInicioH || 8, horaInicioM || 0, 0, 0);
+            return siguiente.getTime();
         };
         const fasesPorPrueba = new Map();
         (fasesEvento || []).forEach((fase) => {
