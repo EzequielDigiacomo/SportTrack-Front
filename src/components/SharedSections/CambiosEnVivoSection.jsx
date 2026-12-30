@@ -8,6 +8,7 @@ import InscripcionService from '../../services/InscripcionService';
 import timingSignalRService from '../../services/TimingSignalRService';
 import { PUBLIC_APP_URL } from '../../utils/constants';
 import { getUserFacingError } from '../../utils/userFacingError';
+import { formatNombreApellido } from '../../utils/athleteName';
 import {
     formatPruebaName,
     CATEGORIA_NAMES,
@@ -135,7 +136,7 @@ const dedupeAtletas = (list) => {
     const out = [];
     for (const a of list || []) {
         const id = Number(a.id ?? a.Id ?? a.participanteId ?? a.ParticipanteId ?? 0);
-        const label = `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim().toLowerCase();
+        const label = formatNombreApellido(a).toLowerCase();
         if (id) {
             if (byId.has(id)) continue;
             byId.add(id);
@@ -151,17 +152,13 @@ const dedupeAtletas = (list) => {
 
 const sortAtletasByName = (list) =>
     dedupeAtletas(list).sort((a, b) => {
-        const ap = `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim();
-        const bp = `${b.apellido || b.Apellido || ''} ${b.nombre || b.Nombre || ''}`.trim();
+        const ap = formatNombreApellido(a);
+        const bp = formatNombreApellido(b);
         return ap.localeCompare(bp, 'es');
     });
 
-/** Formato club: Apellido Nombre */
-const formatClubAthleteName = (a, fallback = '—') => {
-    if (!a) return fallback;
-    const label = `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim();
-    return label || fallback;
-};
+/** Formato visible: Nombre Apellido */
+const formatClubAthleteName = (a, fallback = '—') => formatNombreApellido(a, fallback);
 
 /** Asientos 1..N con id y etiqueta según inscripción del club. */
 const crewSeatsFromResultado = (r, atletasById) => {
@@ -1075,7 +1072,7 @@ const CambiosEnVivoSection = () => {
                                             <option value="">—</option>
                                             {atletasAddBote.map((a) => (
                                                 <option key={a.id} value={a.id}>
-                                                    {a.apellido} {a.nombre}
+                                                    {formatNombreApellido(a)}
                                                 </option>
                                             ))}
                                         </select>
@@ -1140,7 +1137,7 @@ const CambiosEnVivoSection = () => {
                                 >
                                     <option value="">—</option>
                                     {(editCrew.atletas || []).map((a) => (
-                                        <option key={a.id} value={a.id}>{a.apellido} {a.nombre}</option>
+                                        <option key={a.id} value={a.id}>{formatNombreApellido(a)}</option>
                                     ))}
                                 </select>
                             </div>

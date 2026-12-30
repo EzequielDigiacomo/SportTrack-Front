@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import AtletaService from '../../services/AtletaService';
 import InscripcionService from '../../services/InscripcionService';
 import { getUserFacingError } from '../../utils/userFacingError';
+import { formatNombreApellido } from '../../utils/athleteName';
 import './AdminSections.css';
 
 const crewLabel = (insc) => {
@@ -51,14 +52,14 @@ const filterAtletasPorPrueba = (list, insc, clubIdProp = null) => {
     });
 };
 
-/** Evita filas repetidas (mismo id o mismo apellido+nombre en el club). */
+/** Evita filas repetidas (mismo id o mismo nombre+apellido en el club). */
 const dedupeAtletas = (list) => {
     const byId = new Set();
     const byName = new Set();
     const out = [];
     for (const a of list || []) {
         const id = Number(a.id ?? a.Id ?? a.participanteId ?? a.ParticipanteId ?? 0);
-        const label = `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim().toLowerCase();
+        const label = formatNombreApellido(a).toLowerCase();
         if (id) {
             if (byId.has(id)) continue;
             byId.add(id);
@@ -76,7 +77,7 @@ const mapAtletasOptions = (list) =>
     dedupeAtletas(list)
         .map((a) => ({
             id: a.id ?? a.Id ?? a.participanteId ?? a.ParticipanteId,
-            label: `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim(),
+            label: formatNombreApellido(a),
         }))
         .filter((a) => a.id)
         .sort((a, b) => a.label.localeCompare(b.label, 'es'));

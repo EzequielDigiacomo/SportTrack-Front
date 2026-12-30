@@ -27,7 +27,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
     const location = useLocation();
     const navigate = useNavigate();
     const [eventos, setEventos] = useState([]);
-    const [selectedEvento, setSelectedEvento] = useState(() => localStorage.getItem('results_selected_evento') || preselectedEventoId || '');
+    const [selectedEvento, setSelectedEvento] = useState(() => preselectedEventoId || localStorage.getItem('results_selected_evento') || '');
     const [pruebas, setPruebas] = useState([]);
     const [selectedPrueba, setSelectedPrueba] = useState(() => localStorage.getItem('results_selected_prueba') || '');
     const [currentTab, setCurrentTab] = useState(defaultTab || 'startList');
@@ -116,6 +116,13 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
     useEffect(() => {
         loadEventos();
     }, [user]);
+
+    useEffect(() => {
+        if (!preselectedEventoId) return;
+        if (String(selectedEvento) === String(preselectedEventoId)) return;
+        setSelectedEvento(String(preselectedEventoId));
+        setSelectedPrueba('');
+    }, [preselectedEventoId]);
 
     useEffect(() => {
         if (selectedEvento) {

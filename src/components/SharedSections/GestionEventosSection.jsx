@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -36,9 +36,33 @@ import { getUserFacingError } from '../../utils/userFacingError';
 import { toDatetimeLocalValue, datetimeLocalToIso } from '../../utils/dateUtils';
 import './AdminSections.css';
 
+const EVENT_SUBVIEWS = ['schedule', 'cronograma', 'startlist', 'resultados', 'tiempos'];
+
+const parseEventosRoute = (pathname) => {
+    const parts = String(pathname || '').split('/').filter(Boolean);
+    const idx = parts.lastIndexOf('eventos');
+    const base = idx >= 0 ? `/${parts.slice(0, idx + 1).join('/')}` : '/eventos';
+    return {
+        base,
+        seg1: idx >= 0 ? (parts[idx + 1] || null) : null,
+        seg2: idx >= 0 ? (parts[idx + 2] || null) : null,
+    };
+};
+
+const viewFromRoute = (seg1, seg2) => {
+    if (!seg1) return { view: 'lista', subView: null };
+    if (seg1 === 'nuevo') return { view: 'crear', subView: null };
+    if (seg1 === 'nuevo-control') return { view: 'crearControl', subView: null };
+    if (seg2 === 'editar') return { view: 'editar', subView: null };
+    if (EVENT_SUBVIEWS.includes(seg2)) return { view: 'dashboard', subView: seg2 };
+    return { view: 'dashboard', subView: null };
+};
+
 const GestionEventosSection = () => {
     const navigate = useNavigate();
     const location = useLocation();
+    const route = parseEventosRoute(location.pathname);
+    const initialView = viewFromRoute(route.seg1, route.seg2);
     const { user } = useAuth();
     const fedIdFromUrl = new URLSearchParams(location.search).get('fedId');
     const role = user?.rol?.trim();
@@ -46,9 +70,9 @@ const GestionEventosSection = () => {
     const isAdmin = role?.toLowerCase() === 'admin' || isSuperAdmin;
     const [eventos, setEventos] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [view, setView] = useState('lista'); // 'lista', 'crear', 'editar', 'dashboard'
+    const [view, setView] = useState(initialView.view); // 'lista', 'crear', 'editar', 'dashboard'
     const [selectedEvento, setSelectedEvento] = useState(null);
-    const [activeSubView, setActiveSubView] = useState(null); // 'schedule', 'cronograma', 'startlist', 'resultados'
+    const [activeSubView, setActiveSubView] = useState(initialView.subView); // 'schedule', 'cronograma', 'startlist', 'resultados'
     const [clubes, setClubes] = useState([]);
     const [federaciones, setFederaciones] = useState([]);
     const scopeFedId = useMemo(
@@ -107,6 +131,11 @@ const GestionEventosSection = () => {
     const [saving, setSaving] = useState(false);
     const [deleteConfirm, setDeleteConfirm] = useState({ show: false, evento: null });
     const [validationErrors, setValidationErrors] = useState(null);
+    const editHydratedIdRef = useRef(null);
+
+    const navigateEventos = (suffix = '', options) => {
+        navigate(`${route.base}${suffix}${location.search || ''}`, options);
+    };
 
     useEffect(() => {
         (async () => {
@@ -115,40 +144,6 @@ const GestionEventosSection = () => {
         })();
         if (isSuperAdmin) loadFederaciones();
         loadConfigData();
-
-        const handlePopState = (e) => {
-            if (!e.state) {
-                setView('lista');
-                setSelectedEvento(null);
-                setActiveSubView(null);
-            }
-            else {
-                if (e.state.evento) setSelectedEvento(e.state.evento);
-
-                if (e.state.panel === 'dashboard') {
-                    setView('dashboard');
-                    setActiveSubView(null);
-                }
-                else if (e.state.panel === 'config' || e.state.panel === 'schedule') {
-                    setView('dashboard');
-                    setActiveSubView('schedule');
-                }
-                else if (e.state.panel === 'cronograma') {
-                    setView('dashboard');
-                    setActiveSubView('cronograma');
-                }
-                else if (e.state.panel === 'startlist') {
-                    setView('dashboard');
-                    setActiveSubView('startlist');
-                }
-                else if (e.state.panel === 'resultados') {
-                    setView('dashboard');
-                    setActiveSubView('resultados');
-                }
-            }
-        };
-        window.addEventListener('popstate', handlePopState);
-        return () => window.removeEventListener('popstate', handlePopState);
     }, [fedIdFromUrl]);
 
     const loadEventos = async (clubesForFilter = clubes) => {
@@ -231,8 +226,8 @@ const GestionEventosSection = () => {
     const handleOpenDashboard = async (evento) => {
         setSelectedEvento(evento);
         setActiveSubView(null);
-        window.history.pushState({ panel: 'dashboard', evento }, '');
         setView('dashboard');
+        navigateEventos(`/${evento.id}`);
         try {
             const fresh = await EventoService.getById(evento.id);
             if (fresh) setSelectedEvento(prev => ({ ...prev, ...fresh }));
@@ -254,8 +249,8 @@ const GestionEventosSection = () => {
         } catch (e) {
             console.warn('No se pudo refrescar el evento antes de configurar', e);
         }
-        window.history.pushState({ panel: 'schedule', evento: eventoForView }, '');
         setActiveSubView('schedule');
+        if (eventoForView?.id) navigateEventos(`/${eventoForView.id}/schedule`);
     };
 
     const handleOpenCronograma = async () => {
@@ -271,8 +266,8 @@ const GestionEventosSection = () => {
         } catch (e) {
             console.warn('No se pudo refrescar el evento antes del cronograma automático', e);
         }
-        window.history.pushState({ panel: 'cronograma', evento: eventoForView }, '');
         setActiveSubView('cronograma');
+        if (eventoForView?.id) navigateEventos(`/${eventoForView.id}/cronograma`);
     };
 
     const handleFieldChange = (name, value) => {
@@ -356,6 +351,7 @@ const GestionEventosSection = () => {
                 await EventoService.create(payload);
                 showAlert('success', '¡Evento creado exitosamente!');
             }
+            navigateEventos('');
             setView('lista');
             loadEventos();
         } catch (err) {
@@ -367,8 +363,7 @@ const GestionEventosSection = () => {
         } finally { setSaving(false); }
     };
 
-    const handleEdit = (evento) => {
-        setSelectedEvento(evento);
+    const fillFormFromEvento = (evento) => {
         setForm({
             nombre: evento.nombre || '',
             fecha: evento.fecha ? evento.fecha.substring(0, 10) : '',
@@ -406,8 +401,88 @@ const GestionEventosSection = () => {
             botesHabilitados: evento.botesHabilitados || '',
             distanciasHabilitadas: evento.distanciasHabilitadas || '',
         });
-        setView('editar');
     };
+
+    const handleEdit = (evento) => {
+        setSelectedEvento(evento);
+        fillFormFromEvento(evento);
+        setView('editar');
+        editHydratedIdRef.current = evento.id;
+        navigateEventos(`/${evento.id}/editar`);
+    };
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const syncFromUrl = async () => {
+            const { seg1, seg2 } = parseEventosRoute(location.pathname);
+            const next = viewFromRoute(seg1, seg2);
+
+            if (!seg1) {
+                editHydratedIdRef.current = null;
+                setView('lista');
+                setSelectedEvento(null);
+                setActiveSubView(null);
+                return;
+            }
+
+            if (seg1 === 'nuevo') {
+                editHydratedIdRef.current = null;
+                setView('crear');
+                setSelectedEvento(null);
+                setActiveSubView(null);
+                return;
+            }
+
+            if (seg1 === 'nuevo-control') {
+                editHydratedIdRef.current = null;
+                setView('crearControl');
+                setSelectedEvento(null);
+                setActiveSubView(null);
+                return;
+            }
+
+            if (loading) return;
+
+            let evento = eventos.find((e) => String(e.id) === String(seg1)) || null;
+            if (!evento) {
+                try {
+                    evento = await EventoService.getById(seg1);
+                } catch {
+                    evento = null;
+                }
+            }
+
+            if (cancelled) return;
+
+            if (!evento) {
+                navigateEventos('', { replace: true });
+                return;
+            }
+
+            setSelectedEvento((prev) => (
+                prev && String(prev.id) === String(evento.id) ? { ...prev, ...evento } : evento
+            ));
+
+            if (seg2 === 'editar') {
+                if (String(editHydratedIdRef.current) !== String(evento.id)) {
+                    fillFormFromEvento(evento);
+                    editHydratedIdRef.current = evento.id;
+                }
+                setView('editar');
+                setActiveSubView(null);
+                return;
+            }
+
+            editHydratedIdRef.current = null;
+            setView('dashboard');
+            setActiveSubView(next.subView);
+        };
+
+        syncFromUrl();
+        return () => { cancelled = true; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname, eventos, loading]);
 
     const handleCopyLiveLink = (id, nombre) => {
         const url = liveResultsUrl(id);
@@ -452,7 +527,7 @@ const GestionEventosSection = () => {
                         </div>
                         <div style={{ display: 'flex', gap: '0.8rem' }}>
                             {isAdmin && (
-                                <button className="btn-admin-secondary" style={{ border: '1px solid var(--color-primary)', color: 'var(--color-primary)' }} onClick={() => setView('crearControl')}>
+                                <button className="btn-admin-secondary" style={{ border: '1px solid var(--color-primary)', color: 'var(--color-primary)' }} onClick={() => navigateEventos('/nuevo-control')}>
                                     <Plus size={20} /> Nuevo Control
                                 </button>
                             )}
@@ -496,7 +571,7 @@ const GestionEventosSection = () => {
                                     botesHabilitados: '',
                                     distanciasHabilitadas: '',
                                 }));
-                                setView('crear');
+                                navigateEventos('/nuevo');
                             }}>
                                 <Plus size={20} /> Nuevo Evento
                             </button>
@@ -524,7 +599,7 @@ const GestionEventosSection = () => {
                     initialData={form}
                     saving={saving}
                     isEditing={view === 'editar'}
-                    onCancel={() => setView('lista')}
+                    onCancel={() => navigateEventos('')}
                     onSubmit={handleSubmit}
                     onChange={handleFieldChange}
                     clubes={clubesDelAlcance}
@@ -538,7 +613,7 @@ const GestionEventosSection = () => {
                 <div className="fade-in">
                     <div className="section-header-row" style={{ marginBottom: '2rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '1.2rem' }}>
-                            <button className="btn-admin-secondary" onClick={() => setView('lista')} style={{ padding: '0', width: '42px', height: '42px', borderRadius: '50%' }}>
+                            <button className="btn-admin-secondary" onClick={() => navigateEventos('')} style={{ padding: '0', width: '42px', height: '42px', borderRadius: '50%' }}>
                                 <ArrowLeft size={20} />
                             </button>
                             <h2 style={{ margin: 0 }}>Nuevo Control Técnico</h2>
@@ -599,7 +674,7 @@ const GestionEventosSection = () => {
                                 />
                             </div>
                             <div className="form-footer-actions mt-lg">
-                                <button className="btn-admin-secondary" onClick={() => setView('lista')}>Cancelar</button>
+                                <button className="btn-admin-secondary" onClick={() => navigateEventos('')}>Cancelar</button>
                                 <button 
                                     className="btn-admin-primary" 
                                     disabled={saving}
@@ -649,7 +724,7 @@ const GestionEventosSection = () => {
                                             await PruebaService.assignToEvento(newEv.id, null, prPayload);
                                             
                                             showAlert('success', '¡Control creado exitosamente!');
-                                            setView('lista');
+                                            navigateEventos('');
                                             loadEventos();
                                         } catch (err) {
                                             setValidationErrors({ 
@@ -676,7 +751,7 @@ const GestionEventosSection = () => {
                                 setView('lista');
                                 setSelectedEvento(null);
                                 setActiveSubView(null);
-                                window.history.pushState(null, '');
+                                navigateEventos('');
                             }}
                             title="Volver a la lista"
                             style={{ padding: '0', width: '42px', height: '42px', borderRadius: '50%', flexShrink: 0 }}
@@ -714,16 +789,16 @@ const GestionEventosSection = () => {
                                     <p>Crear pruebas y horarios para que los clubes inscriban a sus atletas.</p>
                                 </div>
                                 <div className="dashboard-card glass-effect clickable" onClick={() => {
-                                    window.history.pushState({ panel: 'startlist', evento: selectedEvento }, '');
                                     setActiveSubView('startlist');
+                                    navigateEventos(`/${selectedEvento.id}/startlist`);
                                 }}>
                                     <div className="card-icon"><ClipboardList size={32} /></div>
                                     <h3>2. Start List</h3>
                                     <p>Cerrar inscripciones, armar series y sortear carriles aleatoriamente.</p>
                                 </div>
                                 <div className="dashboard-card glass-effect clickable" onClick={() => {
-                                    window.history.pushState({ panel: 'resultados', evento: selectedEvento }, '');
                                     setActiveSubView('resultados');
+                                    navigateEventos(`/${selectedEvento.id}/resultados`);
                                 }}>
                                     <div className="card-icon"><Trophy size={32} /></div>
                                     <h3>3. Result List</h3>
@@ -741,7 +816,7 @@ const GestionEventosSection = () => {
                             <div className="subview-header" style={{ display: 'flex', alignItems: 'center', gap: '1.2rem', marginBottom: '1.5rem' }}>
                                 <button
                                     className="btn-admin-secondary"
-                                    onClick={() => window.history.back()}
+                                    onClick={() => navigateEventos(`/${selectedEvento.id}`)}
                                     title="Volver al Dashboard"
                                     style={{ padding: '0', width: '30px', height: '30px', borderRadius: '10%', flexShrink: 0 }}
                                 >
@@ -758,7 +833,7 @@ const GestionEventosSection = () => {
                             {activeSubView === 'schedule' ? (
                                 <ConfigurarPruebasModal
                                     evento={selectedEvento}
-                                    onClose={() => window.history.back()}
+                                    onClose={() => navigateEventos(`/${selectedEvento.id}`)}
                                     onRefresh={loadEventos}
                                 />
                             ) : activeSubView === 'cronograma' ? (

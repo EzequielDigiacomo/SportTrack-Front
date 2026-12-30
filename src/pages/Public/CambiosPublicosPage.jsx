@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import InscripcionService from '../../services/InscripcionService';
 import { getUserFacingError } from '../../utils/userFacingError';
+import { formatNombreApellido } from '../../utils/athleteName';
 import '../../components/SharedSections/AdminSections.css';
 
 const CambiosPublicosPage = () => {
@@ -80,7 +81,7 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                 if (cat && aCat !== cat) return false;
                 if (sex && sex !== 3 && aSex !== sex) return false;
                 const id = Number(a.id ?? a.Id ?? 0);
-                const label = `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim().toLowerCase();
+                const label = formatNombreApellido(a).toLowerCase();
                 if (id && byId.has(id)) return false;
                 if (label && byName.has(label)) return false;
                 if (id) byId.add(id);
@@ -89,7 +90,7 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
             })
             .map((a) => ({
                 id: a.id ?? a.Id,
-                label: `${a.apellido || a.Apellido || ''} ${a.nombre || a.Nombre || ''}`.trim(),
+                label: formatNombreApellido(a),
             }))
             .sort((a, b) => a.label.localeCompare(b.label, 'es'));
     };
