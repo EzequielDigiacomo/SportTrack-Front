@@ -14,6 +14,7 @@ import { useAlert } from '../../hooks/useAlert';
 import PdfExportService from '../../services/PdfExportService';
 import CsvExportService from '../../services/CsvExportService';
 import FaseService from '../../services/FaseService';
+import EventoService from '../../services/EventoService';
 import timingSignalRService from '../../services/TimingSignalRService';
 // import FaseDetailsForm from './FaseDetailsForm';
 import './GestionResultados.css';
@@ -717,13 +718,22 @@ const handleExportPrueba = async () => {
     setShowPdfMenu(false);
 };
 
+const eventoParaPdf = async () => {
+    if (!selectedEvento) return eventoActual || eventoNombre;
+    try {
+        return await EventoService.getById(selectedEvento);
+    } catch {
+        return eventoActual || eventoNombre;
+    }
+};
+
 const handleExportRegattaSchedule = async () => {
-    await PdfExportService.exportRegattaSchedule(cronograma, eventoActual || eventoNombre);
+    await PdfExportService.exportRegattaSchedule(cronograma, await eventoParaPdf());
     setShowPdfMenu(false);
 };
 
 const handleExportStartListCompleto = async () => {
-    await PdfExportService.exportCronogramaCompleto(cronograma, eventoActual || eventoNombre);
+    await PdfExportService.exportCronogramaCompleto(cronograma, await eventoParaPdf());
     setShowPdfMenu(false);
 };
 

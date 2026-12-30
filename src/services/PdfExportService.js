@@ -3,7 +3,7 @@ import autoTable from 'jspdf-autotable';
 import { formatRaceTime, isMeaningfulRaceTime } from '../utils/raceTimeUtils';
 import { isExcludedFromRanking, normalizeEstadoCantoFromBackend } from '../utils/resultadosHelpers';
 import { getPdfLogo, fitLogoDimensions } from '../utils/pdfLogoLoader';
-import { sortByFechaHoraProgramada } from '../utils/dateUtils';
+import { parseLocalDate, sortByFechaHoraProgramada } from '../utils/dateUtils';
 import { expandFasesMaratonByClasificacion } from '../components/SharedSections/maraton/maratonStartListUtils';
 
 // ─── Lookup tables ────────────────────────────────────────────────────────────
@@ -89,6 +89,37 @@ const getTimeStr = (fase) => {
     return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
+/** Día calendario del evento, igual que el formulario: no corre la fecha por zona horaria. */
+const fechaCalendarioEvento = (fecha) => {
+    const match = String(fecha || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+    const date = parseLocalDate(fecha);
+    if (!date) return '';
+    return date.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
+/** Fecha local de una largada ya programada. */
+const fechaLocalFase = (fase) => {
+    const val = fase?.fechaHoraProgramada || fase?.FechaHoraProgramada;
+    if (!val) return '';
+    const date = new Date(val);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+const fechaCortaFase = (fase) => {
+    const fecha = fechaLocalFase(fase);
+    if (!fecha) return '--/--';
+    const [, month, day] = fecha.split('-');
+    return `${day}/${month}`;
+};
+
+const fechaLarga = (fechaIso) => {
+    if (!fechaIso) return '';
+    const [year, month, day] = fechaIso.split('-');
+    return `${day}/${month}/${year}`;
+};
+
 const getSoloApellido = (nombreCompleto) => {
     if (!nombreCompleto) return "-";
     const parts = nombreCompleto.trim().split(' ');
@@ -132,17 +163,10 @@ const LOGO_MAX_H = 17;
 const LOGO_MAX_W = 22;
 
 const formatEventoFecha = (fecha, fechaFin) => {
-    if (!fecha) return '';
-    const opts = { day: '2-digit', month: '2-digit', year: 'numeric' };
-    const d1 = new Date(fecha);
-    if (Number.isNaN(d1.getTime())) return '';
-    const s1 = d1.toLocaleDateString('es-AR', opts);
-    if (fechaFin) {
-        const d2 = new Date(fechaFin);
-        if (!Number.isNaN(d2.getTime()) && d2.toDateString() !== d1.toDateString()) {
-            return `${s1} — ${d2.toLocaleDateString('es-AR', opts)}`;
-        }
-    }
+    const s1 = fechaCalendarioEvento(fecha);
+    if (!s1) return '';
+    const s2 = fechaCalendarioEvento(fechaFin);
+    if (s2 && s2 !== s1) return `${s1} — ${s2}`;
     return s1;
 };
 
@@ -353,6 +377,7 @@ const GRID_TITLE_H = 11;
 const GRID_HEAD_H = 11;
 const GRID_ROW_H = 11;
 const GRID_BLOCK_PAD = 8;
+const DAY_HEAD_H = 8;
 
 /**
  * Estima la altura del bloque completo (título + tabla).
@@ -369,6 +394,13 @@ const estimateGridH = (nRows) => {
  * restante, se mueve entera a la página siguiente (decisión nuestra, no de autoTable).
  * mode: 'startList' | 'results'
  */
+const drawDayHeading = (doc, fechaIso, y) => {
+    doc.setFontSize(9);
+    doc.setFont(undefined, 'bold');
+    doc.setTextColor(20, 20, 24);
+    doc.text(`Día ${fechaLarga(fechaIso)}`, TABLE_MARGIN, y + 5);
+};
+
 const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode = 'startList', logo, options = {}) => {
     const GRID_GAP    = 6;
     const CONTENT_TOP = BAND_H + MARGIN;
@@ -376,31 +408,16 @@ const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode 
     const PAGE_CONTENT_H = BOTTOM_LIMIT - CONTENT_TOP;
     const isResults  = mode === 'results';
     const isMaraton  = !!options.isMaraton;
+    const separarPorDia = !!options.separarPorDia;
     const bandLabel  = `${docTitle}${docSubtitle ? ' · ' + docSubtitle : ''}`;
 
-    const rowCountOf = (fase) => {
-        const n = fase?.resultados?.length;
-        return Math.max(n || 1, 1);
-    };
-
-    // ── First pass: count total pages (dry run) ───────────────────────────────
-    let dryPage = 1;
-    let dryY = CONTENT_TOP;
-    fases.forEach((fase) => {
-        const h = estimateGridH(rowCountOf(fase));
-        if (dryY + h > BOTTOM_LIMIT && dryY > CONTENT_TOP) {
-            dryPage++;
-            dryY = CONTENT_TOP;
-        }
-        dryY += h + GRID_GAP;
-    });
-    const totalPages = dryPage;
-
-    // ── Second pass: render ───────────────────────────────────────────────────
+    // ── Render ────────────────────────────────────────────────────────────────
     let currentPage = 1;
     let currentY = CONTENT_TOP;
     let globalIdx = 0;
     let firstOnPage = true;
+    let fechaActual = '';
+    const totalPagesHint = Math.max(fases.length, 1);
 
     const startNewPage = () => {
         drawFooter(doc, eventoInfo);
@@ -408,13 +425,32 @@ const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode 
         currentPage++;
         currentY = CONTENT_TOP;
         firstOnPage = true;
-        drawBand(doc, eventoInfo, bandLabel, currentPage, totalPages, logo);
+        drawBand(doc, eventoInfo, bandLabel, currentPage, totalPagesHint, logo);
     };
 
-    drawBand(doc, eventoInfo, bandLabel, 1, totalPages, logo);
+    drawBand(doc, eventoInfo, bandLabel, 1, totalPagesHint, logo);
 
     fases.forEach((fase) => {
         globalIdx++;
+
+        const fecha = fechaLocalFase(fase);
+        const cambiaDia = separarPorDia && fecha && fecha !== fechaActual;
+        if (cambiaDia && fechaActual && !firstOnPage) {
+            startNewPage();
+        }
+        let encabezadoDiaReciente = false;
+        if (cambiaDia) {
+            drawDayHeading(doc, fecha, currentY);
+            currentY += DAY_HEAD_H;
+            fechaActual = fecha;
+            firstOnPage = false;
+            encabezadoDiaReciente = true;
+        } else if (separarPorDia && firstOnPage && fechaActual) {
+            drawDayHeading(doc, fechaActual, currentY);
+            currentY += DAY_HEAD_H;
+            firstOnPage = false;
+            encabezadoDiaReciente = true;
+        }
 
         const rows = isResults ? buildResultRows(fase, { isMaraton }) : buildStartRows(fase);
         const head = isResults
@@ -428,13 +464,25 @@ const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode 
         // Decisión ANTES de dibujar: la grilla entera entra o no
         if (!firstOnPage && fitsOnOnePage && remaining < blockH) {
             startNewPage();
+            if (separarPorDia && fechaActual) {
+                drawDayHeading(doc, fechaActual, currentY);
+                currentY += DAY_HEAD_H;
+                firstOnPage = false;
+                encabezadoDiaReciente = true;
+            }
         }
         // Tablas más altas que una hoja: no dejar un pedazo mínimo al final
         if (!firstOnPage && !fitsOnOnePage && remaining < PAGE_CONTENT_H * 0.45) {
             startNewPage();
+            if (separarPorDia && fechaActual) {
+                drawDayHeading(doc, fechaActual, currentY);
+                currentY += DAY_HEAD_H;
+                firstOnPage = false;
+                encabezadoDiaReciente = true;
+            }
         }
 
-        if (!firstOnPage) {
+        if (!firstOnPage && !encabezadoDiaReciente) {
             drawSeparator(doc, currentY - GRID_GAP / 2);
         }
         firstOnPage = false;
@@ -443,7 +491,10 @@ const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode 
         const pruebaInfo = fase._pdfSubtitleOverride != null
             ? fase._pdfSubtitleOverride
             : getPruebaInfo(fase);
-        const line1 = `#${globalIdx}  ${timeStr} hs  —  ${fase.nombreFase}`;
+        const fechaCorta = fechaCortaFase(fase);
+        const line1 = fechaCorta && fechaCorta !== '--/--'
+            ? `#${globalIdx}  ${fechaCorta}  ${timeStr} hs  —  ${fase.nombreFase}`
+            : `#${globalIdx}  ${timeStr} hs  —  ${fase.nombreFase}`;
 
         const pageBefore = doc.internal.getNumberOfPages();
         // Si avoid mueve la tabla, deja hueco arriba para el título
@@ -482,7 +533,7 @@ const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode 
             drawFooter(doc, eventoInfo);
             for (let p = pageBefore + 1; p <= pagesNow; p++) {
                 doc.setPage(p);
-                drawBand(doc, eventoInfo, bandLabel, p, Math.max(totalPages, pagesNow), logo);
+                drawBand(doc, eventoInfo, bandLabel, p, Math.max(totalPagesHint, pagesNow), logo);
                 if (p < pagesNow) drawFooter(doc, eventoInfo);
             }
             currentPage = pagesNow;
@@ -492,7 +543,12 @@ const renderStackedPages = (doc, fases, eventoInfo, docTitle, docSubtitle, mode 
         currentY = doc.lastAutoTable.finalY + GRID_GAP;
     });
 
-    drawFooter(doc, eventoInfo);
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+        doc.setPage(p);
+        drawBand(doc, eventoInfo, bandLabel, p, totalPages, logo);
+        drawFooter(doc, eventoInfo);
+    }
 };
 
 
@@ -652,7 +708,7 @@ const PdfExportService = {
         const logo = await getPdfLogo();
         const eventoInfo = normalizeEventoInfo(eventoOrName);
         const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-        renderStackedPages(doc, cronograma, eventoInfo, 'Start List', '', 'startList', logo);
+        renderStackedPages(doc, sortByFechaHoraProgramada(cronograma), eventoInfo, 'Start List', '', 'startList', logo, { separarPorDia: true });
         doc.save(`${eventoInfo.nombre}_StartList.pdf`.replace(/\s+/g, '_'));
     },
 
@@ -798,23 +854,25 @@ const PdfExportService = {
                 
                 const timeStr = getTimeStr(fase);
                 const faseName = fase.nombreFase || '-';
+                const fechaStr = fechaCortaFase(fase);
 
-                return [idx + 1, faseName, catName, botName, distName, sexName, timeStr];
+                return [fechaStr, idx + 1, faseName, catName, botName, distName, sexName, timeStr];
             });
 
         autoTable(doc, {
             startY: BAND_H + MARGIN,
-            head: [['#', 'Etapa / Fase', 'Categoría', 'Bote', 'Dist.', 'Sexo', 'Horario']],
+            head: [['Fecha', '#', 'Etapa / Fase', 'Categoría', 'Bote', 'Dist.', 'Sexo', 'Horario']],
             body: rows,
             ...tableStyles(false),
             columnStyles: {
-                0: { halign: 'center', cellWidth: 11 },
-                1: { cellWidth: 38 },
-                2: { cellWidth: 52 },
-                3: { halign: 'center', cellWidth: 16 },
-                4: { halign: 'center', cellWidth: 22 },
-                5: { halign: 'center', cellWidth: 22 },
-                6: { halign: 'center', cellWidth: 25, fontStyle: 'bold' },
+                0: { halign: 'center', cellWidth: 16 },
+                1: { halign: 'center', cellWidth: 10 },
+                2: { cellWidth: 34 },
+                3: { cellWidth: 46 },
+                4: { halign: 'center', cellWidth: 14 },
+                5: { halign: 'center', cellWidth: 18 },
+                6: { halign: 'center', cellWidth: 24 },
+                7: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
             },
             ...tableLayout(),
         });

@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { formatTime } from '../../utils/dateUtils';
 import { Calendar, Search, List, FileText, FileDown, ChevronDown } from 'lucide-react';
 import { buildMaratonLargadaOptions } from './maraton/maratonStartListUtils';
+import EventoService from '../../services/EventoService';
 
 const CATEGORIA_NAMES = {
     1: 'Pre-infantil (8-10 años)', 2: 'Infantil (11-12 años)', 3: 'Menor (13-14 años)', 4: 'Cadete (15-16 años)', 
@@ -367,11 +368,16 @@ const ResultadosHeader = ({
                                 <button 
                                     type="button"
                                     className="btn-admin-secondary compact btn-pdf-mini"
-                                    onClick={() => {
+                                    onClick={async () => {
                                         const ev = eventos.find(e => String(e.id) === String(selectedEvento));
-                                        import('../../services/PdfExportService').then(m => {
-                                            m.default.exportRegattaSchedule(cronograma, ev || 'Evento');
-                                        });
+                                        let eventoPdf = ev || 'Evento';
+                                        try {
+                                            if (selectedEvento) eventoPdf = await EventoService.getById(selectedEvento);
+                                        } catch {
+                                            eventoPdf = ev || 'Evento';
+                                        }
+                                        const m = await import('../../services/PdfExportService');
+                                        await m.default.exportRegattaSchedule(cronograma, eventoPdf);
                                     }}
                                 >
                                     <FileText size={10} /> PDF Schedule
@@ -379,11 +385,16 @@ const ResultadosHeader = ({
                                 <button 
                                     type="button"
                                     className="btn-admin-secondary compact btn-pdf-mini"
-                                    onClick={() => {
+                                    onClick={async () => {
                                         const ev = eventos.find(e => String(e.id) === String(selectedEvento));
-                                        import('../../services/PdfExportService').then(m => {
-                                            m.default.exportCronogramaCompleto(cronograma, ev || 'Evento');
-                                        });
+                                        let eventoPdf = ev || 'Evento';
+                                        try {
+                                            if (selectedEvento) eventoPdf = await EventoService.getById(selectedEvento);
+                                        } catch {
+                                            eventoPdf = ev || 'Evento';
+                                        }
+                                        const m = await import('../../services/PdfExportService');
+                                        await m.default.exportCronogramaCompleto(cronograma, eventoPdf);
                                     }}
                                 >
                                     <FileText size={10} /> PDF Start List
