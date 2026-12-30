@@ -297,26 +297,28 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
         setSaving(true);
         try {
-            // 1. Generar los Heats en el backend
             await FaseService.generar(selectedPrueba);
-            
-            // 2. AUTO-REPROGRAMAR solo si el evento no es "Todo Manual"
+
             const eventoCfg = eventos.find(e => String(e.id) === String(selectedEvento));
-            if (!isHorarioManualLibre(eventoCfg)) {
-                await handleRecalcularCronograma();
+            const reservarHuecos = N > 9 && !isHorarioManualLibre(eventoCfg);
+            if (reservarHuecos) {
+                const resultado = await handleRecalcularCronograma();
+                if (resultado === 'applied') {
+                    await moverPruebasSinHeatsPosteriores(eventoCfg);
+                }
             }
 
-            // LIMPIAR BLOQUEOS
             const locked = JSON.parse(localStorage.getItem('locked_pruebas') || '[]');
             const newLocked = locked.filter(id => id !== selectedPrueba);
             localStorage.setItem('locked_pruebas', JSON.stringify(newLocked));
             setIsLocked(false);
 
-            setMessage(isHorarioManualLibre(eventoCfg)
-                ? '✅ Heats generados. Horarios manuales sin reubicación.'
-                : '✅ Heats generados y sincronizados con el horario original.');
+            setMessage(reservarHuecos
+                ? '✅ Heats generados. Se reservaron series, semifinales y finales, y se movieron las pruebas posteriores.'
+                : '✅ Heats generados con el horario de la prueba.');
             await loadDatosPrueba(selectedPrueba);
             await loadCronograma();
+            if (selectedEvento) await loadPruebas(selectedEvento);
         } catch (error) {
             console.error("Error al sortear:", error);
             setMessage("❌ Error al generar heats.");
@@ -339,21 +341,27 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
         setSaving(true);
         try {
             await FaseService.generarManual(selectedPrueba, placements);
+
             const eventoCfg = eventos.find(e => String(e.id) === String(selectedEvento));
-            if (!isHorarioManualLibre(eventoCfg)) {
-                await handleRecalcularCronograma();
+            const reservarHuecos = N > 9 && !isHorarioManualLibre(eventoCfg);
+            if (reservarHuecos) {
+                const resultado = await handleRecalcularCronograma();
+                if (resultado === 'applied') {
+                    await moverPruebasSinHeatsPosteriores(eventoCfg);
+                }
             }
-            
+
             const locked = JSON.parse(localStorage.getItem('locked_pruebas') || '[]');
             const newLocked = locked.filter(id => id !== selectedPrueba);
             localStorage.setItem('locked_pruebas', JSON.stringify(newLocked));
             setIsLocked(false);
 
-            setMessage(isHorarioManualLibre(eventoCfg)
-                ? '✅ Generación manual lista. Horarios sin reubicación.'
-                : '✅ Generación manual aplicada y cronograma sincronizado.');
+            setMessage(reservarHuecos
+                ? '✅ Generación manual lista. Se reservaron las fases siguientes y se movieron las pruebas posteriores.'
+                : '✅ Generación manual lista. Se respetó el horario de la prueba.');
             await loadDatosPrueba(selectedPrueba);
             await loadCronograma();
+            if (selectedEvento) await loadPruebas(selectedEvento);
         } catch (error) {
             console.error("Error al generar manual:", error);
             setMessage("❌ Error en generación manual.");
@@ -716,7 +724,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
         const eventoConfig = eventos.find(e => String(e.id) === String(selectedEvento));
         if (isHorarioManualLibre(eventoConfig)) {
             setMessage('ℹ️ Este evento está en Todo Manual: no se reubican horarios. Editá la hora en el badge de cada serie del Start List.');
-            return;
+            return 'skipped';
         }
         setSaving(true);
         setMessage("⏳ Analizando cronograma y calculando gaps...");
@@ -725,7 +733,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
             if (!todasLasFases || todasLasFases.length === 0) {
                 setMessage("⚠️ No hay fases generadas para este evento.");
-                return;
+                return 'skipped';
             }
 
             const fasesConGaps = todasLasFases.map(f => ({
@@ -754,15 +762,67 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
                     message: `El cronograma se extenderá automáticamente a ${diasTotales} días para respetar el límite horario (18:00 hs). ¿Deseas aplicar el salto de día?`,
                     type: 'warning',
                     confirmText: 'Aplicar',
-                    onConfirm: () => applyCronogramaReprogramado(fasesReprogramadas, eventoConfig),
+                    onConfirm: async () => {
+                        await applyCronogramaReprogramado(fasesReprogramadas, eventoConfig);
+                        await moverPruebasSinHeatsPosteriores(eventoConfig);
+                        if (selectedEvento) await loadPruebas(selectedEvento);
+                    },
                 });
-                return;
+                return 'pending';
             }
 
             await applyCronogramaReprogramado(fasesReprogramadas, eventoConfig);
+            return 'applied';
         } catch (error) {
             setMessage("❌ Error al aplicar el cronograma inteligente.");
             setSaving(false);
+            return 'error';
+        }
+    }
+
+    async function moverPruebasSinHeatsPosteriores(eventoConfig) {
+        if (!selectedEvento) return;
+        const [pruebasEvento, fasesEvento] = await Promise.all([
+            PruebaService.getByEvento(selectedEvento),
+            FaseService.getByEvento(selectedEvento),
+        ]);
+        const gapMs = Math.max(1, Number(eventoConfig?.gapEntrePruebas) || 10) * 60 * 1000;
+        const fasesPorPrueba = new Map();
+        (fasesEvento || []).forEach((fase) => {
+            const epId = fase.eventoPruebaId ?? fase.EventoPruebaId ?? fase.etapa?.eventoPruebaId ?? fase.etapa?.eventoPrueba?.id;
+            if (epId == null) return;
+            if (!fasesPorPrueba.has(epId)) fasesPorPrueba.set(epId, []);
+            fasesPorPrueba.get(epId).push(fase);
+        });
+
+        const ordenadas = [...(pruebasEvento || [])].sort((a, b) => new Date(a.fechaHora) - new Date(b.fechaHora));
+        let ocupadoHasta = null;
+
+        for (const ep of ordenadas) {
+            const fasesEp = fasesPorPrueba.get(ep.id) || [];
+            if (fasesEp.length > 0) {
+                const ultimo = Math.max(...fasesEp.map((fase) => new Date(fase.fechaHoraProgramada || fase.FechaHoraProgramada || 0).getTime()));
+                if (!Number.isNaN(ultimo)) {
+                    ocupadoHasta = ocupadoHasta == null ? ultimo : Math.max(ocupadoHasta, ultimo);
+                }
+                continue;
+            }
+
+            const inicioActual = new Date(ep.fechaHora).getTime();
+            if (Number.isNaN(inicioActual)) continue;
+            let nuevoInicio = inicioActual;
+            if (ocupadoHasta != null && inicioActual < ocupadoHasta + gapMs) {
+                nuevoInicio = ocupadoHasta + gapMs;
+                const p = ep.prueba || {};
+                await PruebaService.updateAssign(ep.id, {
+                    categoriaId: p.categoriaId || p.categoria?.id,
+                    boteId: p.boteId || p.bote?.id,
+                    distanciaId: p.distanciaId || p.distancia?.id,
+                    sexoId: p.sexoId || p.sexo?.id || 1,
+                    fechaHora: new Date(nuevoInicio).toISOString(),
+                });
+            }
+            ocupadoHasta = ocupadoHasta == null ? nuevoInicio : Math.max(ocupadoHasta, nuevoInicio);
         }
     }
 

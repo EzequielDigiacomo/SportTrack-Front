@@ -10,6 +10,7 @@ import './ConfigurarPruebas.css';
 
 import { pick } from '../../utils/apiHelpers';
 import { getUserFacingError } from '../../utils/userFacingError';
+import { sortByFechaHoraProgramada } from '../../utils/dateUtils';
 
 const parseEnabledIds = (value) => {
     if (!value || typeof value !== 'string') return null;
@@ -62,6 +63,17 @@ const CATEGORIA_COLORS = {
     9: { bg: 'rgba(132, 204, 22, 0.15)', text: '#84cc16' },
     10: { bg: 'rgba(107, 114, 128, 0.15)', text: '#9ca3af' },
     11: { bg: 'rgba(255, 255, 255, 0.1)', text: '#fff', border: '1px solid #6366f1' }
+};
+
+const horaLocalCorta = (valor) => {
+    const fecha = new Date(valor);
+    if (Number.isNaN(fecha.getTime())) return '--:--';
+    return `${String(fecha.getHours()).padStart(2, '0')}:${String(fecha.getMinutes()).padStart(2, '0')}`;
+};
+
+const instanteDe = (valor) => {
+    const ms = new Date(valor || 0).getTime();
+    return Number.isNaN(ms) ? Number.POSITIVE_INFINITY : ms;
 };
 
 const getISODatePart = (dateString) => {
@@ -792,9 +804,11 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
                                 <h4 className="section-title" style={{ margin: 0 }}>
                                     {isMaraton
                                         ? 'Programa provisorio (Largadas)'
-                                        : horarioManual
-                                            ? 'Cronograma Manual (hora exacta)'
-                                            : 'Cronograma Unificado (Pateo en Vivo)'}
+                                        : fasesLive.length > 0
+                                            ? 'Vista rápida del start list'
+                                            : horarioManual
+                                                ? 'Cronograma Manual (hora exacta)'
+                                                : 'Cronograma Unificado (Pateo en Vivo)'}
                                 </h4>
                                 <select className="admin-select-sm" value={filtroDia} onChange={e => setFiltroDia(e.target.value)}>
                                     {diasUnicos.map(d => <option key={d} value={d}>{d}</option>)}
@@ -803,48 +817,68 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
 
                             <div className="table-container-mini">
                                 {loading ? <div className="loader"></div> : (() => {
-                                    const idsPruebasConFases = new Set(fasesLive.map(f => f.eventoPruebaId));
+                                    const idsPruebasConFases = new Set(
+                                        fasesLive.map(f => f.eventoPruebaId ?? f.EventoPruebaId).filter(id => id != null)
+                                    );
+                                    const hayHeats = fasesLive.length > 0;
 
-                                    const rawItems = [
-                                        ...fasesLive.map(f => ({
+                                    const fasesDelStartList = sortByFechaHoraProgramada(
+                                        fasesLive,
+                                        f => f.fechaHoraProgramada || f.FechaHoraProgramada
+                                    ).map(f => {
+                                        const hora = f.fechaHoraProgramada || f.FechaHoraProgramada;
+                                        return {
                                             tipo: 'fase',
-                                            id: `f-${f.id}`,
-                                            time: f.fechaHoraProgramada,
-                                            fechaHoraOriginal: (f.prueba?.prueba || f.prueba)?.fechaHora,
-                                            nombre: f.nombreFase,
+                                            id: `f-${f.id ?? f.Id}`,
+                                            time: hora,
+                                            fechaHoraOriginal: hora,
+                                            nombre: f.nombreFase || f.NombreFase,
                                             raw: f,
-                                            numeroFase: f.numeroFase,
-                                            etapaId: f.etapaId,
-                                            etapaOrden: f.etapa?.orden || 1,
-                                            gapSugerido: f.etapa?.eventoPrueba?.prueba?.distancia?.gapSugerido || f.prueba?.prueba?.distancia?.gapSugerido || 0
-                                        })),
-                                        ...pruebasParaCronograma.filter(ep => {
-                                            if (ep._isGrupoLargada && ep._grupoMembers) {
-                                                return !ep._grupoMembers.some(m => idsPruebasConFases.has(m.id));
-                                            }
-                                            return !idsPruebasConFases.has(ep.id);
-                                        }).map(ep => ({
-                                            tipo: 'prueba',
-                                            id: ep._isGrupoLargada ? `g-${ep.grupoLargadaId}` : `p-${ep.id}`,
-                                            time: ep.fechaHora,
-                                            fechaHoraOriginal: ep.fechaHora,
-                                            nombre: ep._isGrupoLargada ? 'Largada combinada' : 'A Sortear',
-                                            raw: ep,
-                                            etapaOrden: 1,
-                                            gapSugerido: ep.prueba?.distancia?.gapSugerido || 0
-                                        }))
-                                    ];
-
-                                    const itemsProyectados = SchedulerService.recalcularTiempos(rawItems, {
-                                        gapEntrePruebas: isMaraton ? 15 : gapEntrePruebas,
-                                        gapRecuperacionMs: isMaraton ? 0 : gapRecuperacion * 60 * 1000,
-                                        horaInicioFinales: (!isMaraton && !horarioManual && usarBloqueFinales) ? horaInicioFinales : null,
-                                        horaInicioEvento: evento.horaInicioEvento || '08:00',
-                                        horaFinEvento: '18:00',
-                                        usarGapVariable: isMaraton || horarioManual ? false : usarGapVariable,
-                                        horarioManual,
-                                        perfilTiempo: evento?.perfilTiempo,
+                                            numeroFase: f.numeroFase ?? f.NumeroFase,
+                                            etapaId: f.etapaId ?? f.EtapaId,
+                                            etapaOrden: f.etapaOrden ?? f.EtapaOrden ?? f.etapa?.orden ?? 1,
+                                            nuevaHora: horaLocalCorta(hora),
+                                            timeCalculated: hora,
+                                            diaOffset: 0,
+                                        };
                                     });
+
+                                    const pruebasSinHeats = pruebasParaCronograma.filter(ep => {
+                                        if (ep._isGrupoLargada && ep._grupoMembers) {
+                                            return !ep._grupoMembers.some(m => idsPruebasConFases.has(m.id));
+                                        }
+                                        return !idsPruebasConFases.has(ep.id);
+                                    }).map(ep => ({
+                                        tipo: 'prueba',
+                                        id: ep._isGrupoLargada ? `g-${ep.grupoLargadaId}` : `p-${ep.id}`,
+                                        time: ep.fechaHora,
+                                        fechaHoraOriginal: ep.fechaHora,
+                                        nombre: ep._isGrupoLargada ? 'Largada combinada' : 'A Sortear',
+                                        raw: ep,
+                                        etapaOrden: 1,
+                                        gapSugerido: ep.prueba?.distancia?.gapSugerido || 0
+                                    }));
+
+                                    const itemsProyectados = hayHeats
+                                        ? [
+                                            ...fasesDelStartList,
+                                            ...pruebasSinHeats.map(ep => ({
+                                                ...ep,
+                                                nuevaHora: horaLocalCorta(ep.time),
+                                                timeCalculated: ep.time,
+                                                diaOffset: 0,
+                                            })),
+                                        ].sort((a, b) => instanteDe(a.timeCalculated) - instanteDe(b.timeCalculated))
+                                        : SchedulerService.recalcularTiempos(pruebasSinHeats, {
+                                            gapEntrePruebas: isMaraton ? 15 : gapEntrePruebas,
+                                            gapRecuperacionMs: isMaraton ? 0 : gapRecuperacion * 60 * 1000,
+                                            horaInicioFinales: (!isMaraton && !horarioManual && usarBloqueFinales) ? horaInicioFinales : null,
+                                            horaInicioEvento: evento.horaInicioEvento || '08:00',
+                                            horaFinEvento: '18:00',
+                                            usarGapVariable: isMaraton || horarioManual ? false : usarGapVariable,
+                                            horarioManual,
+                                            perfilTiempo: evento?.perfilTiempo,
+                                        });
 
                                     const itemsFinales = itemsProyectados.filter(item =>
                                         filtroDia === 'Todos' || getISODatePart(item.timeCalculated) === filtroDia
@@ -854,7 +888,11 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
                                         <>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.8rem', marginBottom: '0.8rem', flexWrap: 'wrap' }}>
                                                 <small style={{ color: '#94a3b8' }}>
-                                                    {reordering ? 'Guardando nuevo orden…' : 'Arrastrá una prueba para moverla entre otras.'}
+                                                    {reordering
+                                                        ? 'Guardando nuevo orden…'
+                                                        : hayHeats
+                                                            ? 'Las series ya están generadas. Esta tabla muestra el mismo orden y las mismas horas del start list.'
+                                                            : 'Arrastrá una prueba para moverla entre otras.'}
                                                 </small>
                                                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                     <button
@@ -933,7 +971,7 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
                                                             .filter(Boolean);
 
                                                         const originalTime = it.fechaHoraOriginal || it.time;
-                                                        const isPateada = it.timeCalculated !== originalTime;
+                                                        const isPateada = !hayHeats && it.timeCalculated !== originalTime;
                                                         const catId = p?.categoriaId || p?.categoria?.id;
                                                         const rowClass = [
                                                             isF ? 'row-fase' : '',
