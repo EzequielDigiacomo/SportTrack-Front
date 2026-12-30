@@ -21,6 +21,26 @@ const DISTANCIA_NAMES = {
 
 const SEXO_NAMES = { 1: 'Masculino', 2: 'Femenino', 3: 'Mixto' };
 
+const fechaCalendarioEvento = (valor) => {
+    const match = String(valor || '').match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : '';
+};
+
+const fechaLocalCarrera = (valor) => {
+    const date = new Date(valor);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+const numeroDiaEvento = (fechaCarrera, fechaInicio) => {
+    if (!fechaCarrera) return null;
+    const base = fechaInicio || fechaCarrera;
+    const inicio = new Date(`${base}T12:00:00`);
+    const carrera = new Date(`${fechaCarrera}T12:00:00`);
+    if (Number.isNaN(inicio.getTime()) || Number.isNaN(carrera.getTime())) return null;
+    return Math.max(1, Math.round((carrera.getTime() - inicio.getTime()) / 86400000) + 1);
+};
+
 const ResultadosHeader = ({ 
     eventos, 
     selectedEvento, 
@@ -102,6 +122,10 @@ const ResultadosHeader = ({
     }, [isMaraton, maratonLargadas, selectedPrueba]);
 
     const showTabs = !hideTabs && (selectedPrueba || (isMaraton && selectedEvento));
+    const eventoSeleccionado = eventos.find(e => String(e.id) === String(selectedEvento));
+    const fechaInicioEvento = fechaCalendarioEvento(
+        eventoSeleccionado?.fecha || eventoSeleccionado?.Fecha || eventoSeleccionado?.fechaInicio || eventoSeleccionado?.FechaInicio
+    );
 
     return (
         <div className="resultados-header-section admin-form-card glass-effect">
@@ -416,6 +440,8 @@ const ResultadosHeader = ({
                         {cronograma.map((f, idx) => {
                             const timeStr = formatTime(f.fechaHoraProgramada);
                             const timeDisplay = timeStr !== '--:--' ? `${timeStr} hs` : '';
+                            const dia = numeroDiaEvento(fechaLocalCarrera(f.fechaHoraProgramada), fechaInicioEvento);
+                            const diaDisplay = dia ? `Día ${dia}` : '';
 
                             const p = f.prueba?.prueba || f.prueba;
                             const catId = p?.categoria?.id || p?.categoriaId;
@@ -428,7 +454,7 @@ const ResultadosHeader = ({
                             const distName = DISTANCIA_NAMES[distId] || (p?.distancia?.metros ? `${p.distancia.metros}m` : '');
                             const sexName = SEXO_NAMES[sexId] || p?.sexoNombre || '';
 
-                            const label = [`#${idx + 1}`, timeDisplay, f.nombreFase, catName, botName, distName, sexName]
+                            const label = [`#${idx + 1}`, diaDisplay, timeDisplay, f.nombreFase, catName, botName, distName, sexName]
                                 .filter(Boolean)
                                 .join(' - ');
 
