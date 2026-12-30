@@ -57,11 +57,12 @@ const FaseService = {
         // refresh=true invalida caché live del servidor; _ts evita caché del browser.
         const response = await api.get(url, {
             params: { _ts: Date.now(), ...(refresh ? { refresh: true } : {}) },
+            timeout: 120000,
         });
         return response.data;
     },
     batchUpdate: async (dto) => {
-        const response = await api.post(ENDPOINTS.FASES.BATCH_UPDATE, dto);
+        const response = await api.post(ENDPOINTS.FASES.BATCH_UPDATE, dto, { timeout: 120000 });
         return response.data;
     },
     updateDetails: async (id, details) => {

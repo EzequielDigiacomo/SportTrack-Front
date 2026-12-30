@@ -63,7 +63,8 @@ const SchedulerService = {
             horaInicioReceso = "13:00",
             horaFinReceso = "14:00",
             horaInicioFinales = config.horaInicioFinales || "10:30",
-            usarGapVariable = config.usarGapVariable || false
+            usarGapVariable = config.usarGapVariable || false,
+            conservarDiasActuales = config.conservarDiasActuales !== false
         } = config;
 
         const gapRecuperacionMinutos = gapRecuperacionMs / 60000;
@@ -143,13 +144,22 @@ const SchedulerService = {
 
         const getISODateStr = (item) => fechaLocalDeItem(item) || new Date().toISOString().split('T')[0];
 
+        const horaCorta = (valor, fallback) => {
+            const match = String(valor || '').match(/(\d{1,2}):(\d{2})/);
+            if (!match) return fallback;
+            return `${String(match[1]).padStart(2, '0')}:${match[2]}`;
+        };
+        const horaInicioNormalizada = horaCorta(horaInicioEvento, "08:00");
+        const horaFinNormalizada = horaCorta(horaFinEvento, "18:00");
+        const horaInicioRecesoNormalizada = horaCorta(horaInicioReceso, "13:00");
+        const horaFinRecesoNormalizada = horaCorta(horaFinReceso, "14:00");
         const parseMinutes = (horaStr) => {
             const [h, m] = horaStr.split(':').map(Number);
             return h * 60 + m;
         };
-        const inicioEventoMin = parseMinutes(horaInicioEvento);
-        const finEventoMin = parseMinutes(horaFinEvento || "18:00");
-        const inicioFinalesMin = parseMinutes(horaInicioFinales || "10:30");
+        const inicioEventoMin = parseMinutes(horaInicioNormalizada);
+        const finEventoMin = parseMinutes(horaFinNormalizada);
+        const inicioFinalesMin = parseMinutes(horaCorta(horaInicioFinales, "10:30"));
 
         const formatMinutes = (totalMinutes) => {
             const h = Math.floor(totalMinutes / 60);
@@ -160,9 +170,8 @@ const SchedulerService = {
         const aplicarReceso = (minutos) => {
             if (sinReceso) return minutos;
             const horaStr = formatMinutes(minutos);
-            if (horaStr >= horaInicioReceso && horaStr < horaFinReceso) {
-                const [hFin, mFin] = horaFinReceso.split(':').map(Number);
-                return hFin * 60 + mFin;
+            if (horaStr >= horaInicioRecesoNormalizada && horaStr < horaFinRecesoNormalizada) {
+                return parseMinutes(horaFinRecesoNormalizada);
             }
             return minutos;
         };
@@ -393,7 +402,9 @@ const SchedulerService = {
 
             const fechaBloque = fechaLocalDeItem(selectedBlock.items[0]);
             const offsetBloque = diasEntreFechas(fechaBase, fechaBloque);
-            if (offsetBloque > currentDiaOffset) {
+            // Reprogramar reacomoda desde el primer día con la hora de fin actual.
+            // El armado previo sí conserva una fecha posterior ya publicada.
+            if (conservarDiasActuales && offsetBloque > currentDiaOffset) {
                 currentDiaOffset = offsetBloque;
                 cursorMinutos = inicioEventoMin;
             }

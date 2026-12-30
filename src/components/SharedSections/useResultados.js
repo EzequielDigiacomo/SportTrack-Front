@@ -5,6 +5,7 @@ import { PruebaService } from '../../services/ConfigService';
 import InscripcionService from '../../services/InscripcionService';
 import ResultadoService from '../../services/ResultadoService';
 import FaseService from '../../services/FaseService';
+import EventoService from '../../services/EventoService';
 import SchedulerService, { isHorarioManualLibre } from '../../services/SchedulerService';
 import { sortByFechaHoraProgramada } from '../../utils/dateUtils';
 import { fetchEventosForUser } from '../../utils/eventoScopeHelpers';
@@ -731,7 +732,16 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
     async function handleRecalcularCronograma() {
         if (!selectedEvento) return;
-        const eventoConfig = eventos.find(e => String(e.id) === String(selectedEvento));
+        let eventoConfig = eventos.find(e => String(e.id) === String(selectedEvento));
+        try {
+            const fresco = await EventoService.getById(selectedEvento);
+            if (fresco) {
+                eventoConfig = fresco;
+                setEventos(prev => prev.map(e => String(e.id) === String(fresco.id) ? { ...e, ...fresco } : e));
+            }
+        } catch (error) {
+            console.error("No se pudo refrescar la configuración del evento:", error);
+        }
         if (isHorarioManualLibre(eventoConfig)) {
             setMessage('ℹ️ Este evento está en Todo Manual: no se reubican horarios. Editá la hora en el badge de cada serie del Start List.');
             return 'skipped';
@@ -743,6 +753,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
             if (!todasLasFases || todasLasFases.length === 0) {
                 setMessage("⚠️ No hay fases generadas para este evento.");
+                setSaving(false);
                 return 'skipped';
             }
 
@@ -751,17 +762,18 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
                 gapSugerido: f.etapa?.eventoPrueba?.prueba?.distancia?.gapSugerido || 0
             }));
 
-            const horaFinEvento = eventoConfig?.horaFinEvento || "18:00";
+            const horaFinEvento = eventoConfig?.horaFinEvento || eventoConfig?.HoraFinEvento || "18:00";
             const config = {
-                horaInicioEvento: eventoConfig?.horaInicioEvento || "08:00",
+                horaInicioEvento: eventoConfig?.horaInicioEvento || eventoConfig?.HoraInicioEvento || "08:00",
                 horaFinEvento,
-                gapEntrePruebas: eventoConfig?.gapEntrePruebas || 10,
-                sinReceso: eventoConfig?.sinReceso || false,
-                horaInicioReceso: eventoConfig?.horaInicioReceso || "13:00",
-                horaFinReceso: eventoConfig?.horaFinReceso || "14:00",
-                gapRecuperacionMinutos: eventoConfig?.gapRecuperacionMinutos ?? 40,
-                usarGapVariable: eventoConfig?.usarGapVariable || false,
-                perfilTiempo: eventoConfig?.perfilTiempo,
+                gapEntrePruebas: eventoConfig?.gapEntrePruebas ?? eventoConfig?.GapEntrePruebas ?? 10,
+                sinReceso: Boolean(eventoConfig?.sinReceso ?? eventoConfig?.SinReceso),
+                horaInicioReceso: eventoConfig?.horaInicioReceso || eventoConfig?.HoraInicioReceso || "13:00",
+                horaFinReceso: eventoConfig?.horaFinReceso || eventoConfig?.HoraFinReceso || "14:00",
+                gapRecuperacionMinutos: eventoConfig?.gapRecuperacionMinutos ?? eventoConfig?.GapRecuperacionMinutos ?? 40,
+                usarGapVariable: Boolean(eventoConfig?.usarGapVariable ?? eventoConfig?.UsarGapVariable),
+                perfilTiempo: eventoConfig?.perfilTiempo || eventoConfig?.PerfilTiempo,
+                conservarDiasActuales: false,
             };
             const fasesReprogramadas = SchedulerService.recalcularTiempos(fasesConGaps, config);
             
@@ -770,7 +782,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             return 'applied';
         } catch (error) {
             console.error("Error al aplicar el cronograma inteligente:", error);
-            setMessage("❌ Error al aplicar el cronograma inteligente.");
+            setMessage("❌ " + getUserFacingError(error, "Error al aplicar el cronograma inteligente."));
             setSaving(false);
             return 'error';
         }
@@ -788,8 +800,8 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             if (!match) return fallback === '18:00' ? 18 * 60 : 8 * 60;
             return Number(match[1]) * 60 + Number(match[2]);
         };
-        const horaFinMin = minutosDe(eventoConfig?.horaFinEvento, '18:00');
-        const [horaInicioH, horaInicioM] = String(eventoConfig?.horaInicioEvento || '08:00').split(':').map(Number);
+        const horaFinMin = minutosDe(eventoConfig?.horaFinEvento || eventoConfig?.HoraFinEvento, '18:00');
+        const [horaInicioH, horaInicioM] = String(eventoConfig?.horaInicioEvento || eventoConfig?.HoraInicioEvento || '08:00').split(':').map(Number);
         const pasarAlDiaSiguienteSiCierra = (inicioMs) => {
             const inicio = new Date(inicioMs);
             if (Number.isNaN(inicio.getTime())) return inicioMs;
@@ -876,7 +888,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             loadCronograma();
         } catch (error) {
             console.error("Error al aplicar el cronograma inteligente:", error);
-            setMessage("❌ Error al aplicar el cronograma inteligente.");
+            setMessage("❌ " + getUserFacingError(error, "Error al aplicar el cronograma inteligente."));
             throw error;
         } finally {
             setSaving(false);
