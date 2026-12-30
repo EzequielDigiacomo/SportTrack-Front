@@ -5,6 +5,47 @@ import { getUserFacingError } from '../../utils/userFacingError';
 import { formatNombreApellido } from '../../utils/athleteName';
 import '../../components/SharedSections/AdminSections.css';
 
+const fechaCalendarioEvento = (valor) => {
+    const match = String(valor || '').match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : '';
+};
+
+const fechaLocalCarrera = (valor) => {
+    const date = new Date(valor);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
+const numeroDiaEvento = (fechaCarrera, fechaInicio) => {
+    if (!fechaCarrera) return null;
+    const base = fechaInicio || fechaCarrera;
+    const inicio = new Date(`${base}T12:00:00`);
+    const carrera = new Date(`${fechaCarrera}T12:00:00`);
+    if (Number.isNaN(inicio.getTime()) || Number.isNaN(carrera.getTime())) return null;
+    return Math.max(1, Math.round((carrera.getTime() - inicio.getTime()) / 86400000) + 1);
+};
+
+const formatFechaCarrera = (valor) => {
+    const date = new Date(valor);
+    if (Number.isNaN(date.getTime())) return '';
+    return date.toLocaleDateString('es-AR');
+};
+
+const formatHoraCarrera = (valor) => {
+    const date = new Date(valor);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+};
+
+const carrerasDe = (insc) => insc.carreras || insc.Carreras || [];
+
+const ordenCarrera = (insc) => {
+    const numeros = carrerasDe(insc)
+        .map((c) => Number(c.numeroPrueba ?? c.NumeroPrueba ?? 0))
+        .filter((n) => n > 0);
+    return numeros.length ? Math.min(...numeros) : Number.MAX_SAFE_INTEGER;
+};
+
 const CambiosPublicosPage = () => {
     const { token } = useParams();
     const [resumen, setResumen] = useState(null);
@@ -96,6 +137,12 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
     };
 
     const cambiosAbiertos = resumen.cambiosAbiertos ?? resumen.CambiosAbiertos;
+    const fechaInicioEvento = fechaCalendarioEvento(resumen.fechaInicioEvento || resumen.FechaInicioEvento);
+    const inscripcionesOrdenadas = [...inscripciones].sort((a, b) => {
+        const diff = ordenCarrera(a) - ordenCarrera(b);
+        if (diff !== 0) return diff;
+        return String(a.pruebaNombre || a.PruebaNombre || '').localeCompare(String(b.pruebaNombre || b.PruebaNombre || ''), 'es');
+    });
 
     const reload = async () => {
         const data = await InscripcionService.getCambiosByToken(token);
@@ -140,6 +187,35 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
         return extras.length ? `${titular} + ${extras.join(', ')}` : titular;
     };
 
+    const renderCarreras = (insc) => {
+        const carreras = carrerasDe(insc);
+        if (!carreras.length) {
+            return <span style={{ color: 'var(--color-text-muted)' }}>Sin horario asignado</span>;
+        }
+        return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {carreras.map((carrera) => {
+                    const numero = carrera.numeroPrueba ?? carrera.NumeroPrueba;
+                    const fase = carrera.nombreFase || carrera.NombreFase || '';
+                    const cuando = carrera.fechaHoraProgramada || carrera.FechaHoraProgramada;
+                    const dia = numeroDiaEvento(fechaLocalCarrera(cuando), fechaInicioEvento);
+                    const fecha = formatFechaCarrera(cuando);
+                    const hora = formatHoraCarrera(cuando);
+                    return (
+                        <div key={carrera.faseId || carrera.FaseId || `${numero}-${fase}`}>
+                            <div style={{ fontWeight: 700 }}>
+                                #{numero}{fase ? ` · ${fase}` : ''}
+                            </div>
+                            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                                {[dia ? `Día ${dia}` : null, fecha, hora ? `${hora} hs` : null].filter(Boolean).join(' · ')}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    };
+
     return (
         <div className="section-container fade-in">
             <div className="section-header">
@@ -170,6 +246,7 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                 <table className="admin-table">
                     <thead>
                         <tr>
+                            <th>Carrera</th>
                             <th>Prueba</th>
                             <th>dorsal/id</th>
                             <th>Tripulación</th>
@@ -177,12 +254,13 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                         </tr>
                     </thead>
                     <tbody>
-                        {inscripciones.map((insc) => {
+                        {inscripcionesOrdenadas.map((insc) => {
                             const id = insc.id || insc.Id;
                             const editing = editId === id;
                             const opciones = editing ? atletasForInsc(insc) : [];
                             return (
                                 <tr key={id}>
+                                    <td>{renderCarreras(insc)}</td>
                                     <td>{insc.pruebaNombre || `EP ${insc.eventoPruebaId}`}</td>
                                     <td>{insc.participanteId || insc.ParticipanteId || '—'}</td>
                                     <td>
