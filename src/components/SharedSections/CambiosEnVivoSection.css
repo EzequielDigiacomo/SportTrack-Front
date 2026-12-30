@@ -1,0 +1,111 @@
+.cambios-vivo-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 5100;
+    padding: 1rem;
+}
+
+.cambios-vivo-modal {
+    padding: 1.25rem;
+    min-width: 320px;
+    max-width: 480px;
+    width: 100%;
+    background: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+
+.cambios-vivo-modal h3 {
+    margin-top: 0;
+    color: var(--color-text-primary);
+}
+
+.cambios-vivo-modal p,
+.cambios-vivo-modal label {
+    color: var(--color-text-secondary);
+    opacity: 1;
+}
+
+.cambios-vivo-modal .form-group select,
+.cambios-vivo-modal .form-group input,
+.cambios-vivo-modal select,
+.cambios-vivo-modal input {
+    width: 100%;
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+}
+
+.cambios-vivo-modal option {
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+}
+
+.cambios-vivo-modal .btn-admin-secondary {
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border);
+}
+
+.cambios-vivo-modal-error {
+    margin-bottom: 0.85rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 8px;
+    background: rgba(239, 68, 68, 0.15);
+    color: #f87171;
+}
+
+[data-theme='light'] .cambios-vivo-modal-overlay {
+    background: rgba(15, 23, 42, 0.45);
+}
+
+[data-theme='light'] .cambios-vivo-modal {
+    background: #ffffff;
+    color: #020617;
+    border: 1.5px solid #64748b;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+}
+
+[data-theme='light'] .cambios-vivo-modal h3 {
+    color: #020617;
+}
+
+[data-theme='light'] .cambios-vivo-modal p,
+[data-theme='light'] .cambios-vivo-modal label {
+    color: #0f172a;
+}
+
+[data-theme='light'] .cambios-vivo-modal .form-group select,
+[data-theme='light'] .cambios-vivo-modal .form-group input,
+[data-theme='light'] .cambios-vivo-modal select,
+[data-theme='light'] .cambios-vivo-modal input {
+    background: #f8fafc;
+    color: #020617;
+    border: 1.5px solid #64748b;
+}
+
+[data-theme='light'] .cambios-vivo-modal option {
+    background: #ffffff;
+    color: #020617;
+}
+
+[data-theme='light'] .cambios-vivo-modal .btn-admin-secondary {
+    background: #e2e8f0;
+    color: #020617;
+    border: 1.5px solid #64748b;
+}
+
+[data-theme='light'] .cambios-vivo-modal .btn-admin-secondary:hover {
+    background: #cbd5e1;
+}
+
+[data-theme='light'] .cambios-vivo-modal-error {
+    background: rgba(127, 29, 29, 0.1);
+    color: #7f1d1d;
+}

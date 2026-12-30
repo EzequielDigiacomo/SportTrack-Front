@@ -16,6 +16,7 @@ import {
 } from '../../utils/pruebaLabelUtils';
 import ConfirmDialog from '../Common/ConfirmDialog';
 import './AdminSections.css';
+import './CambiosEnVivoSection.css';
 
 const labelFaseCambios = (f) => {
     const pruebaLabel = formatPruebaName(f.prueba || f.Prueba, { forceBuild: true });
@@ -39,6 +40,45 @@ const labelStartListFase = (f, raceNumber) => {
     const serie = f.nombreFase || f.NombreFase || f.nombre || f.Nombre || '';
     const head = [`#${raceNumber}`, bot, dist, catShort, sex].filter(Boolean).join(' ');
     return serie ? `${head} — ${serie}` : head;
+};
+
+const getAtletaId = (a) =>
+    Number(a?.id ?? a?.Id ?? a?.participanteId ?? a?.ParticipanteId ?? 0) || null;
+
+const getFaseEventoPruebaId = (faseObj) =>
+    Number(
+        faseObj?.eventoPruebaId
+        || faseObj?.EventoPruebaId
+        || faseObj?.prueba?.id
+        || faseObj?.Prueba?.id
+        || faseObj?.prueba?.eventoPruebaId
+        || 0
+    ) || null;
+
+const addParticipanteIds = (resultadoOrInsc, into) => {
+    const titular = Number(
+        resultadoOrInsc?.participanteId
+        || resultadoOrInsc?.ParticipanteId
+        || 0
+    );
+    if (titular) into.add(titular);
+    (resultadoOrInsc?.tripulantes || resultadoOrInsc?.Tripulantes || []).forEach((t) => {
+        const pid = Number(t?.participanteId || t?.ParticipanteId || 0);
+        if (pid) into.add(pid);
+    });
+};
+
+/** Atletas ya anotados en la prueba (todas las series/fases de ese EventoPrueba). */
+const collectInscritosEnPrueba = (fasesList, eventoPruebaId, inscripciones = []) => {
+    const ids = new Set();
+    const epId = Number(eventoPruebaId) || 0;
+    if (!epId) return ids;
+    (fasesList || []).forEach((f) => {
+        if (getFaseEventoPruebaId(f) !== epId) return;
+        (f.resultados || f.Resultados || []).forEach((r) => addParticipanteIds(r, ids));
+    });
+    (inscripciones || []).forEach((insc) => addParticipanteIds(insc, ids));
+    return ids;
 };
 
 const getAtletaClubId = (a) => Number(a?.clubId || a?.ClubId || a?.idClub || 0) || null;
@@ -202,6 +242,7 @@ const CambiosEnVivoSection = () => {
     const [selectedSeatKey, setSelectedSeatKey] = useState(null); // `${resultadoId}:${participanteId}`
     const [editAthlete, setEditAthlete] = useState(null); // { id, form, loading, saving }
     const [refreshing, setRefreshing] = useState(false);
+    const [inscritosPruebaIds, setInscritosPruebaIds] = useState(() => new Set());
 
     useEffect(() => {
         (async () => {
@@ -304,6 +345,8 @@ const CambiosEnVivoSection = () => {
         [clubes]
     );
 
+    const eventoPruebaId = useMemo(() => getFaseEventoPruebaId(fase), [fase]);
+
     const atletasAddBote = useMemo(() => {
         if (!addForm.clubId) return [];
         return sortAtletasByName(
@@ -311,9 +354,12 @@ const CambiosEnVivoSection = () => {
                 clubId: addForm.clubId,
                 categoriaId: faseCategoriaId,
                 sexoId: faseSexoId,
+            }).filter((a) => {
+                const id = getAtletaId(a);
+                return id && !inscritosPruebaIds.has(id);
             })
         );
-    }, [atletas, addForm.clubId, faseCategoriaId, faseSexoId]);
+    }, [atletas, addForm.clubId, faseCategoriaId, faseSexoId, inscritosPruebaIds]);
 
     const resultados = useMemo(() => {
         const list = fase?.resultados || fase?.Resultados || [];
@@ -324,6 +370,24 @@ const CambiosEnVivoSection = () => {
         () => resultados.map((r) => r.id || r.Id).filter(Boolean).join(','),
         [resultados]
     );
+
+    useEffect(() => {
+        const fromFases = collectInscritosEnPrueba(fases, eventoPruebaId);
+        setInscritosPruebaIds(fromFases);
+        if (!eventoPruebaId) return undefined;
+        let cancelled = false;
+        InscripcionService.getByEventoPrueba(eventoPruebaId)
+            .then((inscripciones) => {
+                if (cancelled) return;
+                setInscritosPruebaIds(collectInscritosEnPrueba(fases, eventoPruebaId, inscripciones));
+            })
+            .catch(() => {
+                /* Las start lists del evento ya cubren a quienes están en carrera. */
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [fases, eventoPruebaId, resultadoIdsKey]);
 
     // Reconstruir draft solo con resultados de la fase actual (evita IDs viejos de otra serie).
     useEffect(() => {
@@ -573,9 +637,31 @@ const CambiosEnVivoSection = () => {
                 (a, b) => (a.posicionEnBote || a.PosicionEnBote || 0) - (b.posicionEnBote || b.PosicionEnBote || 0)
             );
             trip.forEach((t) => seats.push(t.participanteId || t.ParticipanteId));
-            const seatIds = new Set(seats.map(String).filter(Boolean));
-            const missing = (atletas || []).filter((a) => seatIds.has(String(a.id)) && !clubAtletas.some((x) => String(x.id) === String(a.id)));
+            const seatIds = new Set(seats.map((id) => Number(id)).filter((n) => n > 0));
+            const missing = (atletas || []).filter((a) => {
+                const id = getAtletaId(a);
+                return id && seatIds.has(id) && !clubAtletas.some((x) => getAtletaId(x) === id);
+            });
             if (missing.length) clubAtletas = sortAtletasByName([...clubAtletas, ...missing]);
+
+            // Ocultar a quienes ya están anotados en esta prueba (cualquier serie), salvo el bote actual.
+            let ocupados = collectInscritosEnPrueba(fases, getFaseEventoPruebaId(fase));
+            const epId = getFaseEventoPruebaId(fase);
+            if (epId) {
+                try {
+                    const inscripciones = await InscripcionService.getByEventoPrueba(epId);
+                    ocupados = collectInscritosEnPrueba(fases, epId, inscripciones);
+                    setInscritosPruebaIds(ocupados);
+                } catch {
+                    /* Si falla el listado de inscripciones, alcanza con las start lists cargadas. */
+                }
+            }
+            clubAtletas = clubAtletas.filter((a) => {
+                const id = getAtletaId(a);
+                if (!id) return false;
+                if (seatIds.has(id)) return true;
+                return !ocupados.has(id);
+            });
 
             setEditCrew({
                 resultado,
@@ -918,27 +1004,18 @@ const CambiosEnVivoSection = () => {
 
             {/* Modal agregar bote */}
             {addBoteOpen && (
-                <div className="modal-overlay" style={{
-                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
-                }}>
-                    <div className="glass-effect" style={{ padding: '1.25rem', minWidth: 320, maxWidth: 480, width: '100%' }}>
+                <div className="cambios-vivo-modal-overlay">
+                    <div className="cambios-vivo-modal">
                         <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
                             <Plus size={18} /> Agregar bote
                         </h3>
-                        <p style={{ opacity: 0.75, marginTop: 0 }}>
-                            Elegí el club; se listan atletas de la categoría
-                            {faseSexoId && faseSexoId !== 3 ? ' y sexo' : ''} de esta fase
+                        <p style={{ marginTop: 0 }}>
+                            Elegí el club; se listan atletas libres de la categoría
+                            {faseSexoId && faseSexoId !== 3 ? ' y sexo' : ''} que no estén anotados en esta prueba
                             {seatsNeeded > 1 ? ` (${seatsNeeded} plazas)` : ''}.
                         </p>
                         {addBoteError && (
-                            <div style={{
-                                marginBottom: '0.85rem',
-                                padding: '0.65rem 0.85rem',
-                                borderRadius: 8,
-                                background: 'rgba(239,68,68,0.15)',
-                                color: '#f87171',
-                            }}>
+                            <div className="cambios-vivo-modal-error">
                                 {addBoteError}
                             </div>
                         )}
@@ -988,13 +1065,13 @@ const CambiosEnVivoSection = () => {
                                     </div>
                                 ))}
                                 {atletasAddBote.length === 0 && (
-                                    <p style={{ opacity: 0.7, fontSize: '0.9rem' }}>
-                                        No hay atletas elegibles en este club para la categoría/sexo de la prueba.
+                                    <p style={{ fontSize: '0.9rem' }}>
+                                        No hay atletas libres de este club para esta prueba.
                                     </p>
                                 )}
                             </>
                         ) : (
-                            <p style={{ opacity: 0.65, fontSize: '0.9rem' }}>Seleccioná un club para cargar atletas.</p>
+                            <p style={{ fontSize: '0.9rem' }}>Seleccioná un club para cargar atletas.</p>
                         )}
                         <div className="form-group">
                             <label>Carril (opcional)</label>
@@ -1024,18 +1101,15 @@ const CambiosEnVivoSection = () => {
 
             {/* Modal tripulación simple */}
             {editCrew && (
-                <div className="modal-overlay" style={{
-                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
-                }}>
-                    <div className="glass-effect" style={{ padding: '1.25rem', minWidth: 320, maxWidth: 480 }}>
+                <div className="cambios-vivo-modal-overlay">
+                    <div className="cambios-vivo-modal" style={{ maxWidth: 480 }}>
                         <h3>Editar tripulación</h3>
-                        <p style={{ opacity: 0.75 }}>
-                            Solo atletas del mismo club
+                        <p>
+                            Solo atletas libres del mismo club
                             {editCrew.clubNombre ? ` (${editCrew.clubNombre})` : ''}
                             {editCrew.categoriaId ? ', misma categoría' : ''}
                             {editCrew.sexoId && editCrew.sexoId !== 3 ? ' y mismo sexo' : ''}
-                            {' '}de la prueba.
+                            {' '}que no estén anotados en esta prueba.
                         </p>
                         {editCrew.seats.map((val, idx) => (
                             <div className="form-group" key={idx}>
@@ -1055,8 +1129,14 @@ const CambiosEnVivoSection = () => {
                             </div>
                         ))}
                         {(editCrew.atletas || []).length === 0 && (
-                            <p style={{ opacity: 0.7, fontSize: '0.9rem' }}>
-                                No hay atletas elegibles (mismo club, categoría y sexo).
+                            <p style={{ fontSize: '0.9rem' }}>
+                                No hay atletas libres de este club para esta prueba.
+                            </p>
+                        )}
+                        {(editCrew.atletas || []).length > 0
+                            && (editCrew.atletas || []).every((a) => (editCrew.seats || []).map(String).includes(String(getAtletaId(a)))) && (
+                            <p style={{ fontSize: '0.9rem' }}>
+                                No hay otros atletas libres de este club para esta prueba.
                             </p>
                         )}
                         <button
@@ -1076,14 +1156,11 @@ const CambiosEnVivoSection = () => {
 
             {/* Modal edición rápida de atleta */}
             {editAthlete && (
-                <div className="modal-overlay" style={{
-                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
-                }}>
-                    <div className="glass-effect" style={{ padding: '1.25rem', minWidth: 320, maxWidth: 440, width: '100%' }}>
+                <div className="cambios-vivo-modal-overlay">
+                    <div className="cambios-vivo-modal" style={{ maxWidth: 440 }}>
                         <h3 style={{ marginTop: 0 }}>Edición rápida</h3>
                         {editAthlete.loading || !editAthlete.form ? (
-                            <p style={{ opacity: 0.75 }}>Cargando datos del atleta…</p>
+                            <p>Cargando datos del atleta…</p>
                         ) : (
                             <>
                                 <div className="form-group">
