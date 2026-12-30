@@ -951,7 +951,7 @@ const CambiosEnVivoSection = () => {
                             {startListHeading}
                         </p>
                     ) : null}
-                    <table className="admin-table">
+                    <table className="admin-table cambios-vivo-startlist">
                         <thead>
                             <tr>
                                 <th>Carril</th>
@@ -965,17 +965,16 @@ const CambiosEnVivoSection = () => {
                                 const clubLabel = r.clubSigla || r.ClubSigla || r.clubNombre || r.ClubNombre || '';
                                 return (
                                     <tr key={r.id}>
-                                        <td>
+                                        <td className="cambios-vivo-carril">
                                             <input
                                                 type="number"
                                                 min={1}
-                                                style={{ width: 64 }}
                                                 value={laneDraft[r.id] ?? ''}
                                                 onChange={(e) => setLaneDraft((prev) => ({ ...prev, [r.id]: e.target.value }))}
                                             />
                                         </td>
                                         <td>
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                            <div className="cambios-vivo-crew">
                                                 {seats.length === 0 && <span>—</span>}
                                                 {seats.map((seat) => {
                                                     const key = `${r.id}:${seat.id}`;
@@ -984,37 +983,31 @@ const CambiosEnVivoSection = () => {
                                                         <button
                                                             key={key}
                                                             type="button"
+                                                            className={selected ? 'is-selected' : ''}
                                                             onClick={() => handleAthleteSeatClick(r.id, seat.id)}
                                                             title={selected ? 'Click de nuevo para editar' : 'Click para seleccionar'}
-                                                            style={{
-                                                                all: 'unset',
-                                                                cursor: 'pointer',
-                                                                padding: '2px 6px',
-                                                                borderRadius: 4,
-                                                                lineHeight: 1.35,
-                                                                background: selected ? 'rgba(59,130,246,0.28)' : 'transparent',
-                                                                outline: selected ? '1px solid rgba(96,165,250,0.7)' : 'none',
-                                                            }}
                                                         >
-                                                            <span style={{ opacity: 0.7, marginRight: 6 }}>{seat.pos}-</span>
+                                                            <span>{seat.pos}-</span>
                                                             {seat.label}
                                                         </button>
                                                     );
                                                 })}
                                                 {clubLabel ? (
-                                                    <span style={{ opacity: 0.65, fontSize: '0.9em', paddingLeft: 6 }}>{clubLabel}</span>
+                                                    <span className="cambios-vivo-club">{clubLabel}</span>
                                                 ) : null}
                                             </div>
                                         </td>
-                                        <td style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                            <button className="btn-admin-secondary" onClick={() => openCrewEdit(r)}>Tripulación</button>
-                                            <button
-                                                className="btn-admin-secondary"
-                                                style={{ color: '#f87171' }}
-                                                onClick={() => setConfirmBaja({ show: true, resultado: r, force: false })}
-                                            >
-                                                <Trash2 size={14} /> Baja
-                                            </button>
+                                        <td>
+                                            <div className="cambios-vivo-actions">
+                                                <button className="btn-admin-secondary" onClick={() => openCrewEdit(r)}>Tripulación</button>
+                                                <button
+                                                    className="btn-admin-secondary"
+                                                    style={{ color: '#f87171' }}
+                                                    onClick={() => setConfirmBaja({ show: true, resultado: r, force: false })}
+                                                >
+                                                    <Trash2 size={14} /> Baja
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 );
