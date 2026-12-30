@@ -85,6 +85,7 @@ const GestionEventosSection = () => {
         permitirMezclarCategorias: false,
         clubId: '',
         horaInicioEvento: '08:00',
+        horaFinEvento: '18:00',
         carrilesDisponibles: 9,
         perfilTiempo: 'Estandar',
         horaInicioReceso: '13:00',
@@ -317,6 +318,9 @@ const GestionEventosSection = () => {
         if (form.fecha && form.fechaFin && new Date(form.fechaFin) < new Date(form.fecha)) {
             errors.push("La fecha de fin debe ser posterior o igual a la de inicio");
         }
+        if (form.horaInicioEvento && form.horaFinEvento && form.horaFinEvento <= form.horaInicioEvento) {
+            errors.push("La hora de fin de la jornada debe ser posterior a la hora de inicio");
+        }
 
         return errors;
     };
@@ -387,6 +391,7 @@ const GestionEventosSection = () => {
             permitirMezclarCategorias: evento.permitirMezclarCategorias || false,
             clubId: evento.clubId || '',
             horaInicioEvento: evento.horaInicioEvento || '08:00',
+            horaFinEvento: evento.horaFinEvento || '18:00',
             carrilesDisponibles: evento.carrilesDisponibles || 9,
             perfilTiempo: evento.perfilTiempo || 'Estandar',
             horaInicioReceso: evento.horaInicioReceso || '13:00',
@@ -476,6 +481,7 @@ const GestionEventosSection = () => {
                                     permitirMezclarCategorias: false,
                                     clubId: '',
                                     horaInicioEvento: '08:00',
+                                    horaFinEvento: '18:00',
                                     carrilesDisponibles: 9,
                                     perfilTiempo: 'Estandar',
                                     horaInicioReceso: '13:00',

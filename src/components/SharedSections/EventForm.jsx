@@ -319,7 +319,7 @@ const EventForm = ({ initialData, onCancel, onSubmit, onChange, saving, isEditin
                         <h4>Configuración de Cronograma Inteligente</h4>
                         <div
                             className="form-row"
-                            style={{ gridTemplateColumns: isMaraton ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)' }}
+                            style={{ gridTemplateColumns: isMaraton ? 'repeat(3, 1fr)' : 'repeat(4, 1fr)' }}
                         >
                             <div className="form-group">
                                 <label>Hora de Inicio</label>
@@ -327,6 +327,14 @@ const EventForm = ({ initialData, onCancel, onSubmit, onChange, saving, isEditin
                                     type="time" 
                                     value={initialData.horaInicioEvento} 
                                     onChange={(e) => onChange('horaInicioEvento', e.target.value)} 
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Hora de Fin</label>
+                                <input
+                                    type="time"
+                                    value={initialData.horaFinEvento || '18:00'}
+                                    onChange={(e) => onChange('horaFinEvento', e.target.value)}
                                 />
                             </div>
                             {!isMaraton && (
@@ -373,6 +381,7 @@ const EventForm = ({ initialData, onCancel, onSubmit, onChange, saving, isEditin
                                                 onChange('gapEntrePruebas', 7);
                                                 onChange('sinReceso', true);
                                                 onChange('horaFinReceso', '14:00');
+                                                onChange('horaFinEvento', '14:00');
                                             }}
                                             style={{ padding: '0.8rem', borderRadius: '12px', border: '1px solid var(--color-border)', cursor: 'pointer', textAlign: 'left', background: initialData.perfilTiempo === 'Caso1' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(255,255,255,0.03)', color: 'white' }}
                                         >
@@ -386,6 +395,7 @@ const EventForm = ({ initialData, onCancel, onSubmit, onChange, saving, isEditin
                                                 onChange('perfilTiempo', 'Caso2');
                                                 onChange('gapEntrePruebas', 10);
                                                 onChange('sinReceso', true);
+                                                onChange('horaFinEvento', '17:30');
                                             }}
                                             style={{ padding: '0.8rem', borderRadius: '12px', border: '1px solid var(--color-border)', cursor: 'pointer', textAlign: 'left', background: initialData.perfilTiempo === 'Caso2' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(255,255,255,0.03)', color: 'white' }}
                                         >
@@ -401,6 +411,7 @@ const EventForm = ({ initialData, onCancel, onSubmit, onChange, saving, isEditin
                                                 onChange('sinReceso', false);
                                                 onChange('horaInicioReceso', '13:00');
                                                 onChange('horaFinReceso', '14:00');
+                                                onChange('horaFinEvento', '16:30');
                                             }}
                                             style={{ padding: '0.8rem', borderRadius: '12px', border: '1px solid var(--color-border)', cursor: 'pointer', textAlign: 'left', background: initialData.perfilTiempo === 'Caso3' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(255,255,255,0.03)', color: 'white' }}
                                         >

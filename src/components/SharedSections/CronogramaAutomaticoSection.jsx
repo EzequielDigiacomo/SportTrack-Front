@@ -422,8 +422,9 @@ const CronogramaAutomaticoSection = ({ evento, onRefresh }) => {
                         Cada prueba arranca con una sola serie. Masculino y femenino son pruebas distintas.
                         Si una prueba supera los {config.carriles} carriles, se abre otra serie y se corren las siguientes.
                         Podés quitar las pruebas que de antemano no se van a llenar: si no tienen inscriptos, se eliminan y se corren los horarios siguientes.
-                        Empieza el {config.fechaInicio ? config.fechaInicio.split('-').reverse().join('/') : 'día de inicio'} a las {config.horaInicio},
-                        con gap de {config.gapEntrePruebas} min y descanso de {config.gapRecuperacionMinutos} min.
+                        Empieza el {config.fechaInicio ? config.fechaInicio.split('-').reverse().join('/') : 'día de inicio'} a las {config.horaInicio}
+                        y cierra la jornada a las {config.horaFin}. Si una salida supera ese horario, pasa al primer horario del día siguiente.
+                        Gap de {config.gapEntrePruebas} min y descanso de {config.gapRecuperacionMinutos} min.
                         Si las inscripciones abren más series, ajustá la hora de inicio o el gap más abajo: se recalculan los horarios y se mantiene el orden.
                         {!config.sinReceso && ` Receso de ${config.horaInicioReceso} a ${config.horaFinReceso}.`}
                     </p>

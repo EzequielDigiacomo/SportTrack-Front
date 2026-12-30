@@ -110,7 +110,7 @@ export const configDesdeEvento = (evento) => ({
     fechaInicio: fechaCalendarioDeEvento(evento?.fecha ?? evento?.Fecha),
     fechaFin: fechaCalendarioDeEvento(evento?.fechaFin ?? evento?.FechaFin) || fechaCalendarioDeEvento(evento?.fecha ?? evento?.Fecha),
     horaInicio: horaCorta(evento?.horaInicioEvento ?? evento?.HoraInicioEvento, '08:00'),
-    horaFin: FIN_JORNADA,
+    horaFin: horaCorta(evento?.horaFinEvento ?? evento?.HoraFinEvento, FIN_JORNADA),
     sinReceso: Boolean(evento?.sinReceso ?? evento?.SinReceso),
     horaInicioReceso: horaCorta(evento?.horaInicioReceso ?? evento?.HoraInicioReceso, '13:00'),
     horaFinReceso: horaCorta(evento?.horaFinReceso ?? evento?.HoraFinReceso, '14:00'),

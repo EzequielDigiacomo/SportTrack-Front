@@ -874,7 +874,7 @@ const ConfigurarPruebasVelocidadModal = ({ evento, onClose, onRefresh }) => {
                                             gapRecuperacionMs: isMaraton ? 0 : gapRecuperacion * 60 * 1000,
                                             horaInicioFinales: (!isMaraton && !horarioManual && usarBloqueFinales) ? horaInicioFinales : null,
                                             horaInicioEvento: evento.horaInicioEvento || '08:00',
-                                            horaFinEvento: '18:00',
+                                            horaFinEvento: evento.horaFinEvento || '18:00',
                                             usarGapVariable: isMaraton || horarioManual ? false : usarGapVariable,
                                             horarioManual,
                                             perfilTiempo: evento?.perfilTiempo,

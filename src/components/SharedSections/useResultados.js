@@ -301,9 +301,11 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
             const eventoCfg = eventos.find(e => String(e.id) === String(selectedEvento));
             const reservarHuecos = N > 9 && !isHorarioManualLibre(eventoCfg);
+            let cronogramaAplicado = true;
             if (reservarHuecos) {
                 const resultado = await handleRecalcularCronograma();
-                if (resultado === 'applied') {
+                cronogramaAplicado = resultado === 'applied';
+                if (cronogramaAplicado) {
                     await moverPruebasSinHeatsPosteriores(eventoCfg);
                 }
             }
@@ -313,9 +315,11 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             localStorage.setItem('locked_pruebas', JSON.stringify(newLocked));
             setIsLocked(false);
 
-            setMessage(reservarHuecos
-                ? '✅ Heats generados. Se reservaron series, semifinales y finales, y se movieron las pruebas posteriores.'
-                : '✅ Heats generados con el horario de la prueba.');
+            if (!reservarHuecos || cronogramaAplicado) {
+                setMessage(reservarHuecos
+                    ? '✅ Heats generados. Se reservaron series, semifinales y finales, y se movieron las pruebas posteriores.'
+                    : '✅ Heats generados con el horario de la prueba.');
+            }
             await loadDatosPrueba(selectedPrueba);
             await loadCronograma();
             if (selectedEvento) await loadPruebas(selectedEvento);
@@ -344,9 +348,11 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
             const eventoCfg = eventos.find(e => String(e.id) === String(selectedEvento));
             const reservarHuecos = N > 9 && !isHorarioManualLibre(eventoCfg);
+            let cronogramaAplicado = true;
             if (reservarHuecos) {
                 const resultado = await handleRecalcularCronograma();
-                if (resultado === 'applied') {
+                cronogramaAplicado = resultado === 'applied';
+                if (cronogramaAplicado) {
                     await moverPruebasSinHeatsPosteriores(eventoCfg);
                 }
             }
@@ -356,9 +362,11 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             localStorage.setItem('locked_pruebas', JSON.stringify(newLocked));
             setIsLocked(false);
 
-            setMessage(reservarHuecos
-                ? '✅ Generación manual lista. Se reservaron las fases siguientes y se movieron las pruebas posteriores.'
-                : '✅ Generación manual lista. Se respetó el horario de la prueba.');
+            if (!reservarHuecos || cronogramaAplicado) {
+                setMessage(reservarHuecos
+                    ? '✅ Generación manual lista. Se reservaron las fases siguientes y se movieron las pruebas posteriores.'
+                    : '✅ Generación manual lista. Se respetó el horario de la prueba.');
+            }
             await loadDatosPrueba(selectedPrueba);
             await loadCronograma();
             if (selectedEvento) await loadPruebas(selectedEvento);
@@ -393,8 +401,10 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
                     await FaseService.promover(selectedPrueba);
                     const eventoCfg = eventos.find(e => String(e.id) === String(selectedEvento));
                     if (!isHorarioManualLibre(eventoCfg)) {
-                        await handleRecalcularCronograma();
-                        setMessage('✅ Etapa promocionada exitosamente. Cronograma actualizado.');
+                        const resultado = await handleRecalcularCronograma();
+                        if (resultado === 'applied') {
+                            setMessage('✅ Etapa promocionada exitosamente. Cronograma actualizado.');
+                        }
                     } else {
                         setMessage('✅ Etapa promocionada. Horarios manuales sin reubicación.');
                     }
@@ -741,8 +751,10 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
                 gapSugerido: f.etapa?.eventoPrueba?.prueba?.distancia?.gapSugerido || 0
             }));
 
+            const horaFinEvento = eventoConfig?.horaFinEvento || "18:00";
             const config = {
                 horaInicioEvento: eventoConfig?.horaInicioEvento || "08:00",
+                horaFinEvento,
                 gapEntrePruebas: eventoConfig?.gapEntrePruebas || 10,
                 sinReceso: eventoConfig?.sinReceso || false,
                 horaInicioReceso: eventoConfig?.horaInicioReceso || "13:00",
@@ -754,26 +766,10 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             const fasesReprogramadas = SchedulerService.recalcularTiempos(fasesConGaps, config);
             
             const diasTotales = Math.max(...fasesReprogramadas.map(f => f.diaOffset || 0)) + 1;
-            
-            if (diasTotales > 1) {
-                setSaving(false);
-                openConfirmDialog({
-                    title: 'Cronograma multi-día',
-                    message: `El cronograma se extenderá automáticamente a ${diasTotales} días para respetar el límite horario (18:00 hs). ¿Deseas aplicar el salto de día?`,
-                    type: 'warning',
-                    confirmText: 'Aplicar',
-                    onConfirm: async () => {
-                        await applyCronogramaReprogramado(fasesReprogramadas, eventoConfig);
-                        await moverPruebasSinHeatsPosteriores(eventoConfig);
-                        if (selectedEvento) await loadPruebas(selectedEvento);
-                    },
-                });
-                return 'pending';
-            }
-
-            await applyCronogramaReprogramado(fasesReprogramadas, eventoConfig);
+            await applyCronogramaReprogramado(fasesReprogramadas, eventoConfig, diasTotales > 1 ? horaFinEvento : null);
             return 'applied';
         } catch (error) {
+            console.error("Error al aplicar el cronograma inteligente:", error);
             setMessage("❌ Error al aplicar el cronograma inteligente.");
             setSaving(false);
             return 'error';
@@ -787,6 +783,22 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             FaseService.getByEvento(selectedEvento),
         ]);
         const gapMs = Math.max(1, Number(eventoConfig?.gapEntrePruebas) || 10) * 60 * 1000;
+        const minutosDe = (hora, fallback) => {
+            const match = String(hora || fallback).match(/(\d{1,2}):(\d{2})/);
+            if (!match) return fallback === '18:00' ? 18 * 60 : 8 * 60;
+            return Number(match[1]) * 60 + Number(match[2]);
+        };
+        const horaFinMin = minutosDe(eventoConfig?.horaFinEvento, '18:00');
+        const [horaInicioH, horaInicioM] = String(eventoConfig?.horaInicioEvento || '08:00').split(':').map(Number);
+        const pasarAlDiaSiguienteSiCierra = (inicioMs) => {
+            const inicio = new Date(inicioMs);
+            if (Number.isNaN(inicio.getTime())) return inicioMs;
+            const minutos = inicio.getHours() * 60 + inicio.getMinutes();
+            if (minutos < horaFinMin) return inicioMs;
+            inicio.setDate(inicio.getDate() + 1);
+            inicio.setHours(horaInicioH || 8, horaInicioM || 0, 0, 0);
+            return inicio.getTime();
+        };
         const fasesPorPrueba = new Map();
         (fasesEvento || []).forEach((fase) => {
             const epId = fase.eventoPruebaId ?? fase.EventoPruebaId ?? fase.etapa?.eventoPruebaId ?? fase.etapa?.eventoPrueba?.id;
@@ -813,6 +825,12 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
             let nuevoInicio = inicioActual;
             if (ocupadoHasta != null && inicioActual < ocupadoHasta + gapMs) {
                 nuevoInicio = ocupadoHasta + gapMs;
+            }
+            nuevoInicio = pasarAlDiaSiguienteSiCierra(nuevoInicio);
+            if (ocupadoHasta != null && nuevoInicio < ocupadoHasta + gapMs) {
+                nuevoInicio = pasarAlDiaSiguienteSiCierra(ocupadoHasta + gapMs);
+            }
+            if (nuevoInicio !== inicioActual) {
                 const p = ep.prueba || {};
                 await PruebaService.updateAssign(ep.id, {
                     categoriaId: p.categoriaId || p.categoria?.id,
@@ -826,7 +844,7 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
         }
     }
 
-    async function applyCronogramaReprogramado(fasesReprogramadas, eventoConfig) {
+    async function applyCronogramaReprogramado(fasesReprogramadas, eventoConfig, horaFinExtendida = null) {
         setSaving(true);
         try {
             const dto = fasesReprogramadas.map(f => ({
@@ -851,11 +869,15 @@ export const useResultados = (preselectedEventoId, defaultTab) => {
 
             await FaseService.batchUpdate(dtoFinal);
             
-            setMessage("✅ ¡Cronograma optimizado exitosamente! Gaps y recesos aplicados.");
+            setMessage(horaFinExtendida
+                ? `✅ ¡Cronograma optimizado! Las salidas posteriores a las ${horaFinExtendida} pasaron al día siguiente.`
+                : "✅ ¡Cronograma optimizado exitosamente! Gaps y recesos aplicados.");
             loadDatosPrueba(selectedPrueba);
             loadCronograma();
         } catch (error) {
+            console.error("Error al aplicar el cronograma inteligente:", error);
             setMessage("❌ Error al aplicar el cronograma inteligente.");
+            throw error;
         } finally {
             setSaving(false);
         }
