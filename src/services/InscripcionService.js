@@ -26,6 +26,10 @@ const InscripcionService = {
         const response = await api.patch(`${ENDPOINTS.INSCRIPCIONES.BASE}/${id}/tripulacion`, data);
         return response.data;
     },
+    updateTripulaciones: async (data) => {
+        const response = await api.patch(`${ENDPOINTS.INSCRIPCIONES.BASE}/tripulaciones/intercambio`, data);
+        return response.data;
+    },
     toggleSeeding: async (id) => {
         const response = await api.patch(`${ENDPOINTS.INSCRIPCIONES.BASE}/${id}/toggle-seeding`);
         return response.data;
@@ -49,6 +53,10 @@ const InscripcionService = {
     },
     updateTripulacionByToken: async (token, id, data) => {
         const response = await api.patch(`/cambios-acceso/${token}/inscripciones/${id}/tripulacion`, data);
+        return response.data;
+    },
+    updateTripulacionesByToken: async (token, data) => {
+        const response = await api.patch(`/cambios-acceso/${token}/tripulaciones/intercambio`, data);
         return response.data;
     },
     listTokensCambios: async (eventoId) => {

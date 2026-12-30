@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Link2, Plus, Trash2, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Copy, Link2, Plus, Minus, Trash2, RefreshCw, ChevronLeft, ChevronRight } from 'lucide-react';
 import EventoService from '../../services/EventoService';
 import FaseService from '../../services/FaseService';
 import AtletaService from '../../services/AtletaService';
@@ -241,6 +241,7 @@ const CambiosEnVivoSection = () => {
     const [editAthlete, setEditAthlete] = useState(null); // { id, form, loading, saving }
     const [refreshing, setRefreshing] = useState(false);
     const [inscritosPruebaIds, setInscritosPruebaIds] = useState(() => new Set());
+    const [linksOpen, setLinksOpen] = useState(true);
 
     useEffect(() => {
         (async () => {
@@ -593,6 +594,7 @@ const CambiosEnVivoSection = () => {
         try {
             const data = await InscripcionService.generarTokensCambios(Number(eventoId), {});
             setTokens(data || []);
+            setLinksOpen(true);
             flash('ok', `Generados ${(data || []).length} links de cambios.`);
         } catch (e) {
             flash('error', getUserFacingError(e));
@@ -681,6 +683,7 @@ const CambiosEnVivoSection = () => {
                 resultado,
                 inscId,
                 seats: seats.map(String),
+                seatCount: seats.length,
                 atletas: clubAtletas,
                 clubNombre,
                 categoriaId,
@@ -693,8 +696,16 @@ const CambiosEnVivoSection = () => {
 
     const saveCrew = async () => {
         if (!editCrew) return;
-        const ids = editCrew.seats.map(Number).filter((n) => n > 0);
-        if (!ids.length) return;
+        const ids = editCrew.seats.map(Number);
+        const expected = editCrew.seatCount || ids.length;
+        if (ids.length !== expected || ids.some((n) => n <= 0)) {
+            flash('error', 'El bote tiene que quedar completo. Solo se puede reemplazar a los atletas de las posiciones actuales.');
+            return;
+        }
+        if (new Set(ids).size !== ids.length) {
+            flash('error', 'Hay atletas duplicados en el bote.');
+            return;
+        }
         try {
             await InscripcionService.liveUpdateTripulacion(editCrew.inscId, {
                 participanteId: ids[0],
@@ -836,11 +847,29 @@ const CambiosEnVivoSection = () => {
             <div className="glass-effect" style={{ padding: '1rem', marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button
+                            type="button"
+                            className="cambios-vivo-collapse"
+                            onClick={() => setLinksOpen((open) => !open)}
+                            aria-expanded={linksOpen}
+                            aria-label={linksOpen ? 'Minimizar links de cambios' : 'Mostrar links de cambios'}
+                            title={linksOpen ? 'Minimizar' : 'Mostrar'}
+                        >
+                            {linksOpen ? <Minus size={16} /> : <Plus size={16} />}
+                        </button>
                         <Link2 size={18} /> Links de cambios (pre-delegados)
+                        {!linksOpen && tokens.length > 0 ? (
+                            <span style={{ opacity: 0.7, fontWeight: 500, fontSize: '0.9rem' }}>
+                                · {(() => {
+                                    const activos = tokens.filter((t) => !t.revocado).length;
+                                    return `${activos} ${activos === 1 ? 'activo' : 'activos'}`;
+                                })()}
+                            </span>
+                        ) : null}
                     </h3>
                     <button className="btn-admin-primary" onClick={generarLinks}>Generar / renovar links</button>
                 </div>
-                {tokens.length === 0 ? (
+                {linksOpen && (tokens.length === 0 ? (
                     <p style={{ opacity: 0.7, marginTop: 8 }}>Sin links generados.</p>
                 ) : (
                     <div className="admin-table-container" style={{ marginTop: 12 }}>
@@ -876,7 +905,7 @@ const CambiosEnVivoSection = () => {
                             </tbody>
                         </table>
                     </div>
-                )}
+                ))}
             </div>
 
             {/* Grilla de carriles + navegación entre fases */}
@@ -1127,6 +1156,7 @@ const CambiosEnVivoSection = () => {
                         </p>
                         {editCrew.seats.map((val, idx) => (
                             <div className="form-group" key={idx}>
+                                <label>Posición {idx + 1}</label>
                                 <select
                                     value={val}
                                     onChange={(e) => {
@@ -1135,9 +1165,8 @@ const CambiosEnVivoSection = () => {
                                         setEditCrew({ ...editCrew, seats: next });
                                     }}
                                 >
-                                    <option value="">—</option>
                                     {(editCrew.atletas || []).map((a) => (
-                                        <option key={a.id} value={a.id}>{formatNombreApellido(a)}</option>
+                                        <option key={getAtletaId(a)} value={String(getAtletaId(a))}>{formatNombreApellido(a)}</option>
                                     ))}
                                 </select>
                             </div>
@@ -1153,15 +1182,14 @@ const CambiosEnVivoSection = () => {
                                 No hay otros atletas libres de este club para esta prueba.
                             </p>
                         )}
-                        <button
-                            className="btn-admin-secondary"
-                            style={{ marginBottom: 12 }}
-                            onClick={() => setEditCrew({ ...editCrew, seats: [...editCrew.seats, ''] })}
-                        >
-                            + Remero
-                        </button>
                         <div style={{ display: 'flex', gap: 8 }}>
-                            <button className="btn-admin-primary" onClick={saveCrew}>Guardar</button>
+                            <button
+                                className="btn-admin-primary"
+                                disabled={(editCrew.seats || []).some((id) => !Number(id))}
+                                onClick={saveCrew}
+                            >
+                                Guardar
+                            </button>
                             <button className="btn-admin-secondary" onClick={() => setEditCrew(null)}>Cancelar</button>
                         </div>
                     </div>

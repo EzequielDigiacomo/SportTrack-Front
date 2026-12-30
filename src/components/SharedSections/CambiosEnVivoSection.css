@@ -1,3 +1,32 @@
+.cambios-vivo-collapse {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-tertiary);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.cambios-vivo-collapse:hover {
+    background: var(--color-surface);
+}
+
+[data-theme='light'] .cambios-vivo-collapse {
+    background: #e2e8f0;
+    color: #020617;
+    border: 1.5px solid #64748b;
+}
+
+[data-theme='light'] .cambios-vivo-collapse:hover {
+    background: #cbd5e1;
+}
+
 .cambios-vivo-modal-overlay {
     position: fixed;
     inset: 0;

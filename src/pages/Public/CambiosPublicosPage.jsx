@@ -2,7 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import InscripcionService from '../../services/InscripcionService';
 import { getUserFacingError } from '../../utils/userFacingError';
-import { formatNombreApellido } from '../../utils/athleteName';
+import {
+    opcionesTripulacion,
+    payloadTripulacion,
+    planCambioTripulacion,
+    seatsOfInscripcion,
+    textoMovimiento,
+} from '../../utils/crewChangePlan';
 import '../../components/SharedSections/AdminSections.css';
 
 const fechaCalendarioEvento = (valor) => {
@@ -105,36 +111,12 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
 
     const clubIdResumen = Number(resumen.clubId || resumen.ClubId || 0) || null;
 
-    const atletasForInsc = (insc) => {
-        const club = clubIdResumen
-            || Number(insc.clubId || insc.ClubId || insc.participanteClubId || insc.ParticipanteClubId || 0)
-            || null;
-        const cat = Number(insc.categoriaId || insc.CategoriaId || 0) || null;
-        const sex = Number(insc.sexoId || insc.SexoId || 0) || null;
-        const byId = new Set();
-        const byName = new Set();
-        return atletasRaw
-            .filter((a) => {
-                const aClub = Number(a.clubId || a.ClubId || 0) || null;
-                const aCat = Number(a.categoriaId || a.CategoriaId || 0) || null;
-                const aSex = Number(a.sexoId || a.SexoId || 0) || null;
-                if (club && aClub && aClub !== club) return false;
-                if (cat && aCat !== cat) return false;
-                if (sex && sex !== 3 && aSex !== sex) return false;
-                const id = Number(a.id ?? a.Id ?? 0);
-                const label = formatNombreApellido(a).toLowerCase();
-                if (id && byId.has(id)) return false;
-                if (label && byName.has(label)) return false;
-                if (id) byId.add(id);
-                if (label) byName.add(label);
-                return true;
-            })
-            .map((a) => ({
-                id: a.id ?? a.Id,
-                label: formatNombreApellido(a),
-            }))
-            .sort((a, b) => a.label.localeCompare(b.label, 'es'));
-    };
+    const atletasForInsc = (insc) => opcionesTripulacion({
+        atletas: atletasRaw,
+        inscripcion: insc,
+        inscripciones,
+        clubId: clubIdResumen,
+    });
 
     const cambiosAbiertos = resumen.cambiosAbiertos ?? resumen.CambiosAbiertos;
     const fechaInicioEvento = fechaCalendarioEvento(resumen.fechaInicioEvento || resumen.FechaInicioEvento);
@@ -150,28 +132,39 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
     };
 
     const startEdit = (insc) => {
-        const extras = insc.tripulantes || insc.Tripulantes || [];
-        const current = [insc.participanteId || insc.ParticipanteId];
-        [...extras]
-            .sort((a, b) => (a.posicionEnBote || 0) - (b.posicionEnBote || 0))
-            .forEach((t) => current.push(t.participanteId || t.ParticipanteId));
-        setDraftSeats(current.map(String));
+        setDraftSeats(seatsOfInscripcion(insc).map(String));
         setEditId(insc.id || insc.Id);
+        setMsg(null);
     };
 
+    const planActual = (insc) => planCambioTripulacion({
+        inscripciones,
+        editInscripcion: insc,
+        draftSeats,
+        atletas: atletasRaw,
+    });
+
     const saveEdit = async (insc) => {
-        const ids = draftSeats.map((x) => Number(x)).filter((n) => n > 0);
-        if (new Set(ids).size !== ids.length) {
-            setMsg({ type: 'error', text: 'Hay atletas duplicados.' });
+        const plan = planActual(insc);
+        if (!plan.ok) {
+            setMsg({ type: 'error', text: plan.error });
             return;
         }
         setSavingId(insc.id || insc.Id);
         try {
-            await InscripcionService.updateTripulacionByToken(token, insc.id || insc.Id, {
-                participanteId: ids[0],
-                tripulantes: ids.slice(1).map((pid, idx) => ({ participanteId: pid, posicionEnBote: idx + 2 })),
-            });
-            setMsg({ type: 'ok', text: 'Tripulación actualizada.' });
+            if (plan.boats.length > 1) {
+                await InscripcionService.updateTripulacionesByToken(token, {
+                    botes: plan.boats.map((boat) => ({
+                        inscripcionId: boat.inscripcionId,
+                        ...payloadTripulacion(boat.seats),
+                    })),
+                });
+                setMsg({ type: 'ok', text: 'Intercambio realizado. Los dos botes quedaron completos.' });
+            } else {
+                const seats = plan.boats[0]?.seats || draftSeats.map(Number);
+                await InscripcionService.updateTripulacionByToken(token, insc.id || insc.Id, payloadTripulacion(seats));
+                setMsg({ type: 'ok', text: 'Tripulación actualizada.' });
+            }
             setEditId(null);
             await reload();
         } catch (e) {
@@ -206,7 +199,7 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                             <div style={{ fontWeight: 700 }}>
                                 #{numero}{fase ? ` · ${fase}` : ''}
                             </div>
-                            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                            <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
                                 {[dia ? `Día ${dia}` : null, fecha, hora ? `${hora} hs` : null].filter(Boolean).join(' · ')}
                             </div>
                         </div>
@@ -242,7 +235,7 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                 }}>{msg.text}</div>
             )}
 
-            <div className="admin-table-container glass-effect">
+            <div className="admin-table-container glass-effect" style={{ overflowX: 'auto' }}>
                 <table className="admin-table">
                     <thead>
                         <tr>
@@ -258,31 +251,57 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                             const id = insc.id || insc.Id;
                             const editing = editId === id;
                             const opciones = editing ? atletasForInsc(insc) : [];
+                            const plan = editing ? planActual(insc) : null;
                             return (
                                 <tr key={id}>
-                                    <td>{renderCarreras(insc)}</td>
+                                    <td style={{ whiteSpace: 'nowrap', minWidth: 220 }}>{renderCarreras(insc)}</td>
                                     <td>{insc.pruebaNombre || `EP ${insc.eventoPruebaId}`}</td>
                                     <td>{insc.participanteId || insc.ParticipanteId || '—'}</td>
                                     <td>
                                         {editing ? (
                                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                                 {draftSeats.map((val, idx) => (
-                                                    <select
-                                                        key={idx}
-                                                        value={val}
-                                                        disabled={!cambiosAbiertos}
-                                                        onChange={(e) => {
-                                                            const next = [...draftSeats];
-                                                            next[idx] = e.target.value;
-                                                            setDraftSeats(next);
-                                                        }}
-                                                    >
-                                                        <option value="">—</option>
-                                                        {opciones.map((a) => (
-                                                            <option key={a.id} value={a.id}>{a.label}</option>
-                                                        ))}
-                                                    </select>
+                                                    <label key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                                        <small>Posición {idx + 1}</small>
+                                                        <select
+                                                            value={val}
+                                                            disabled={!cambiosAbiertos}
+                                                            onChange={(e) => {
+                                                                const next = [...draftSeats];
+                                                                next[idx] = e.target.value;
+                                                                setDraftSeats(next);
+                                                            }}
+                                                        >
+                                                            <option value="">—</option>
+                                                            {['actual', 'libre', 'otro'].map((grupo) => {
+                                                                const items = opciones.filter((a) => a.grupo === grupo);
+                                                                if (!items.length) return null;
+                                                                const titulo = grupo === 'actual'
+                                                                    ? 'Este bote'
+                                                                    : grupo === 'libre'
+                                                                        ? 'Libres en esta prueba'
+                                                                        : 'Ya inscriptos en otro bote';
+                                                                return (
+                                                                    <optgroup key={grupo} label={titulo}>
+                                                                        {items.map((a) => (
+                                                                            <option key={a.id} value={a.id}>{a.label}</option>
+                                                                        ))}
+                                                                    </optgroup>
+                                                                );
+                                                            })}
+                                                        </select>
+                                                    </label>
                                                 ))}
+                                                {plan && !plan.ok && (
+                                                    <small style={{ color: '#f87171' }}>{plan.error}</small>
+                                                )}
+                                                {plan?.ok && plan.moves?.length > 0 && (
+                                                    <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                                                        {plan.moves.map((move) => (
+                                                            <div key={`${move.participanteId}-${move.toBoat}-${move.toPos}`}>{textoMovimiento(move)}</div>
+                                                        ))}
+                                                    </div>
+                                                )}
                                                 {opciones.length === 0 && (
                                                     <small style={{ color: '#fbbf24' }}>
                                                         No hay atletas del mismo club con la categoría y sexo de esta prueba.
@@ -294,7 +313,7 @@ const CorregirTripulacionesPanelToken = ({ token, resumen }) => {
                                     <td>
                                         {editing ? (
                                             <div style={{ display: 'flex', gap: 8 }}>
-                                                <button className="btn-admin-primary" disabled={!cambiosAbiertos || savingId === id} onClick={() => saveEdit(insc)}>
+                                                <button className="btn-admin-primary" disabled={!cambiosAbiertos || savingId === id || (plan && !plan.ok)} onClick={() => saveEdit(insc)}>
                                                     Guardar
                                                 </button>
                                                 <button className="btn-admin-secondary" onClick={() => setEditId(null)}>Cancelar</button>

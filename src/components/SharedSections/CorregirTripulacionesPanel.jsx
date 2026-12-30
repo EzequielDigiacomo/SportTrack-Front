@@ -2,7 +2,13 @@ import React, { useEffect, useState } from 'react';
 import AtletaService from '../../services/AtletaService';
 import InscripcionService from '../../services/InscripcionService';
 import { getUserFacingError } from '../../utils/userFacingError';
-import { formatNombreApellido } from '../../utils/athleteName';
+import {
+    opcionesTripulacion,
+    payloadTripulacion,
+    planCambioTripulacion,
+    seatsOfInscripcion,
+    textoMovimiento,
+} from '../../utils/crewChangePlan';
 import './AdminSections.css';
 
 const crewLabel = (insc) => {
@@ -12,75 +18,6 @@ const crewLabel = (insc) => {
         .filter(Boolean);
     return extras.length ? `${titular} + ${extras.join(', ')}` : titular;
 };
-
-const seatsForBoat = (insc) => {
-    const extras = insc.tripulantes || insc.Tripulantes || [];
-    // titular + extras; mínimo 1
-    return Math.max(1, 1 + extras.length);
-};
-
-const getInscCategoriaId = (insc) =>
-    Number(insc?.categoriaId || insc?.CategoriaId || 0) || null;
-
-const getInscSexoId = (insc) =>
-    Number(insc?.sexoId || insc?.SexoId || 0) || null;
-
-const getInscClubId = (insc) =>
-    Number(insc?.clubId || insc?.ClubId || insc?.participanteClubId || insc?.ParticipanteClubId || 0) || null;
-
-const getAtletaCategoriaId = (a) =>
-    Number(a?.categoriaId || a?.CategoriaId || a?.categoria?.id || 0) || null;
-
-const getAtletaSexoId = (a) =>
-    Number(a?.sexoId || a?.SexoId || a?.sexo?.id || 0) || null;
-
-const getAtletaClubId = (a) =>
-    Number(a?.clubId || a?.ClubId || a?.idClub || 0) || null;
-
-/** Mismo club + misma categoría + mismo sexo de la prueba (Mixto = sin filtro de sexo). */
-const filterAtletasPorPrueba = (list, insc, clubIdProp = null) => {
-    const club = clubIdProp ? Number(clubIdProp) : getInscClubId(insc);
-    const cat = getInscCategoriaId(insc);
-    const sex = getInscSexoId(insc);
-    return (list || []).filter((a) => {
-        const aClub = getAtletaClubId(a);
-        // Si el atleta trae clubId, debe coincidir; si no trae, la lista ya viene scoped al club.
-        if (club && aClub && aClub !== club) return false;
-        if (cat && getAtletaCategoriaId(a) !== cat) return false;
-        if (sex && sex !== 3 && getAtletaSexoId(a) !== sex) return false;
-        return true;
-    });
-};
-
-/** Evita filas repetidas (mismo id o mismo nombre+apellido en el club). */
-const dedupeAtletas = (list) => {
-    const byId = new Set();
-    const byName = new Set();
-    const out = [];
-    for (const a of list || []) {
-        const id = Number(a.id ?? a.Id ?? a.participanteId ?? a.ParticipanteId ?? 0);
-        const label = formatNombreApellido(a).toLowerCase();
-        if (id) {
-            if (byId.has(id)) continue;
-            byId.add(id);
-        }
-        if (label) {
-            if (byName.has(label)) continue;
-            byName.add(label);
-        }
-        out.push(a);
-    }
-    return out;
-};
-
-const mapAtletasOptions = (list) =>
-    dedupeAtletas(list)
-        .map((a) => ({
-            id: a.id ?? a.Id ?? a.participanteId ?? a.ParticipanteId,
-            label: formatNombreApellido(a),
-        }))
-        .filter((a) => a.id)
-        .sort((a, b) => a.label.localeCompare(b.label, 'es'));
 
 /**
  * Panel reutilizable: club autenticado o acceso por token.
@@ -150,48 +87,55 @@ const CorregirTripulacionesPanel = ({
     // con un endpoint AllowAnonymous scoped? Por ahora si no hay atletas, mostramos selects vacíos
     // y el admin link asume club login OR we add public athletes list to resumen.
 
-    const atletasOptionsFor = (insc) =>
-        mapAtletasOptions(filterAtletasPorPrueba(atletas, insc, clubId));
+    const atletasOptionsFor = (insc) => opcionesTripulacion({
+        atletas,
+        inscripcion: insc,
+        inscripciones,
+        clubId,
+    });
 
     const startEdit = (insc) => {
-        const seats = seatsForBoat(insc);
-        const current = [];
-        current.push(insc.participanteId || insc.ParticipanteId);
-        const trip = [...(insc.tripulantes || insc.Tripulantes || [])].sort(
-            (a, b) => (a.posicionEnBote || 0) - (b.posicionEnBote || 0)
-        );
-        trip.forEach((t) => current.push(t.participanteId || t.ParticipanteId));
-        while (current.length < seats) current.push('');
-        setDraftSeats(current.map(String));
+        setDraftSeats(seatsOfInscripcion(insc).map(String));
         setEditId(insc.id || insc.Id);
+        setMsg(null);
     };
 
+    const planActual = (insc) => planCambioTripulacion({
+        inscripciones,
+        editInscripcion: insc,
+        draftSeats,
+        atletas,
+    });
+
     const saveEdit = async (insc) => {
-        const ids = draftSeats.map((x) => Number(x)).filter((n) => n > 0);
-        if (ids.length < 1) {
-            setMsg({ type: 'error', text: 'Seleccioná al menos el titular.' });
+        const plan = planActual(insc);
+        if (!plan.ok) {
+            setMsg({ type: 'error', text: plan.error });
             return;
         }
-        if (new Set(ids).size !== ids.length) {
-            setMsg({ type: 'error', text: 'Hay atletas duplicados en el bote.' });
-            return;
-        }
-        const payload = {
-            participanteId: ids[0],
-            tripulantes: ids.slice(1).map((pid, idx) => ({
-                participanteId: pid,
-                posicionEnBote: idx + 2,
-            })),
-        };
         setSavingId(insc.id || insc.Id);
         setMsg(null);
         try {
-            if (token) {
-                await InscripcionService.updateTripulacionByToken(token, insc.id || insc.Id, payload);
+            const lote = {
+                botes: plan.boats.map((boat) => ({
+                    inscripcionId: boat.inscripcionId,
+                    ...payloadTripulacion(boat.seats),
+                })),
+            };
+            if (plan.boats.length > 1) {
+                if (token) await InscripcionService.updateTripulacionesByToken(token, lote);
+                else await InscripcionService.updateTripulaciones(lote);
+                setMsg({ type: 'ok', text: 'Intercambio realizado. Los dos botes quedaron completos.' });
             } else {
-                await InscripcionService.updateTripulacion(insc.id || insc.Id, payload);
+                const seats = plan.boats[0]?.seats || draftSeats.map(Number);
+                const payload = payloadTripulacion(seats);
+                if (token) {
+                    await InscripcionService.updateTripulacionByToken(token, insc.id || insc.Id, payload);
+                } else {
+                    await InscripcionService.updateTripulacion(insc.id || insc.Id, payload);
+                }
+                setMsg({ type: 'ok', text: 'Tripulación actualizada.' });
             }
-            setMsg({ type: 'ok', text: 'Tripulación actualizada.' });
             setEditId(null);
             await load();
         } catch (e) {
@@ -248,6 +192,7 @@ const CorregirTripulacionesPanel = ({
                                 const id = insc.id || insc.Id;
                                 const editing = editId === id;
                                 const opciones = editing ? atletasOptionsFor(insc) : [];
+                                const plan = editing ? planActual(insc) : null;
                                 return (
                                     <tr key={id}>
                                         <td>{insc.pruebaNombre || insc.PruebaNombre || `EP ${insc.eventoPruebaId}`}</td>
@@ -256,22 +201,47 @@ const CorregirTripulacionesPanel = ({
                                             {editing ? (
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                                     {draftSeats.map((val, idx) => (
-                                                        <select
-                                                            key={idx}
-                                                            value={val}
-                                                            disabled={!cambiosAbiertos}
-                                                            onChange={(e) => {
-                                                                const next = [...draftSeats];
-                                                                next[idx] = e.target.value;
-                                                                setDraftSeats(next);
-                                                            }}
-                                                        >
-                                                            <option value="">—</option>
-                                                            {opciones.map((a) => (
-                                                                <option key={a.id} value={a.id}>{a.label}</option>
-                                                            ))}
-                                                        </select>
+                                                        <label key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                                            <small>Posición {idx + 1}</small>
+                                                            <select
+                                                                value={val}
+                                                                disabled={!cambiosAbiertos}
+                                                                onChange={(e) => {
+                                                                    const next = [...draftSeats];
+                                                                    next[idx] = e.target.value;
+                                                                    setDraftSeats(next);
+                                                                }}
+                                                            >
+                                                                <option value="">—</option>
+                                                                {['actual', 'libre', 'otro'].map((grupo) => {
+                                                                    const items = opciones.filter((a) => a.grupo === grupo);
+                                                                    if (!items.length) return null;
+                                                                    const titulo = grupo === 'actual'
+                                                                        ? 'Este bote'
+                                                                        : grupo === 'libre'
+                                                                            ? 'Libres en esta prueba'
+                                                                            : 'Ya inscriptos en otro bote';
+                                                                    return (
+                                                                        <optgroup key={grupo} label={titulo}>
+                                                                            {items.map((a) => (
+                                                                                <option key={a.id} value={a.id}>{a.label}</option>
+                                                                            ))}
+                                                                        </optgroup>
+                                                                    );
+                                                                })}
+                                                            </select>
+                                                        </label>
                                                     ))}
+                                                    {plan && !plan.ok && (
+                                                        <small style={{ color: '#f87171' }}>{plan.error}</small>
+                                                    )}
+                                                    {plan?.ok && plan.moves?.length > 0 && (
+                                                        <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                                                            {plan.moves.map((move) => (
+                                                                <div key={`${move.participanteId}-${move.toBoat}-${move.toPos}`}>{textoMovimiento(move)}</div>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                     {opciones.length === 0 && (
                                                         <small style={{ color: '#fbbf24' }}>
                                                             No hay atletas del mismo club con la categoría y sexo de esta prueba.
@@ -287,7 +257,7 @@ const CorregirTripulacionesPanel = ({
                                                 <div style={{ display: 'flex', gap: 8 }}>
                                                     <button
                                                         className="btn-admin-primary"
-                                                        disabled={!cambiosAbiertos || savingId === id}
+                                                        disabled={!cambiosAbiertos || savingId === id || (plan && !plan.ok)}
                                                         onClick={() => saveEdit(insc)}
                                                     >
                                                         Guardar
