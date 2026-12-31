@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext'
 import { getDashboardPathForRole } from '../../utils/authHelpers'
 import ThemeToggle from '../Common/ThemeToggle'
 import logo from '../../assets/logo-sporttrack.png'
+import SigdefSwitchButton from './SigdefSwitchButton'
 import './Navbar.css'
 
 function Navbar() {
@@ -24,10 +25,13 @@ function Navbar() {
     return (
         <nav className="navbar glass-effect">
             <div className="navbar-container container">
-                <Link to="/" className="navbar-brand">
-                    <img src={logo} alt="SportTrack Logo" className="navbar-logo-img" />
-                    <span className="navbar-title gradient-text">SportTrack</span>
-                </Link>
+                <div className="navbar-brand-pair">
+                    <Link to="/" className="navbar-brand">
+                        <img src={logo} alt="SportTrack Logo" className="navbar-logo-img" />
+                        <span className="navbar-title gradient-text">SportTrack</span>
+                    </Link>
+                    <SigdefSwitchButton />
+                </div>
 
                 <div className="navbar-actions-container">
                     <ThemeToggle />

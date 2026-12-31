@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { STORAGE_KEYS } from '../utils/constants';
 import { normalizeAuthUser } from '../utils/authHelpers';
 import { extractPlanFromUser } from '../utils/planHelpers';
@@ -38,7 +38,7 @@ export const AuthProvider = ({ children }) => {
         return normalizeAuthUser(data, plan);
     };
 
-    const login = (userData, token) => {
+    const login = useCallback((userData, token) => {
         const normalized = normalizeUser(userData);
         setUser(normalized);
         
@@ -47,7 +47,7 @@ export const AuthProvider = ({ children }) => {
         if (token) {
             localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
         }
-    };
+    }, []);
 
     const logout = async () => {
         try {

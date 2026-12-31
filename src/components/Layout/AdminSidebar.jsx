@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { LogOut, X, Pin, PinOff } from 'lucide-react';
 import ThemeToggle from '../Common/ThemeToggle';
+import SigdefSwitchButton from './SigdefSwitchButton';
 
 const getRoleLabel = (user) => {
     if (user?.rol === 'SuperAdmin') return 'Super Administrador';
@@ -45,6 +46,7 @@ const AdminSidebar = ({
                 <div className="sidebar-brand">
                     <img src={logo} alt="Logo" className="brand-logo-img" />
                     <span className="brand-name gradient-text">SportTrack</span>
+                    <SigdefSwitchButton compact />
                 </div>
                 <div className="sidebar-header-actions">
                     {showPinToggle && (

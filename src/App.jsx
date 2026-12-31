@@ -6,6 +6,7 @@ import ClubDashboard from './pages/ClubAdmin/Dashboard'
 import SuperDashboard from './pages/Super/Dashboard'
 import LiveResults from './pages/Home/LiveResults.jsx'
 import Login from './pages/Auth/Login'
+import SsoHandoff from './pages/Auth/SsoHandoff'
 import JudgesDashboard from './pages/Judges/JudgesDashboard'
 import StarterDashboard from './pages/Judges/StarterDashboard'
 import FinisherDashboard from './pages/Judges/FinisherDashboard'
@@ -61,6 +62,7 @@ function App() {
         <Routes>
             {/* Rutas públicas */}
             <Route path="/login" element={<MainLayout><Login /></MainLayout>} />
+            <Route path="/sso" element={<SsoHandoff />} />
             <Route path="/" element={<MainLayout><Home /></MainLayout>} />
             <Route path="/planes/:id" element={<MainLayout><PlanDetails /></MainLayout>} />
             <Route path="/resultados/:id" element={<MainLayout><LiveResults /></MainLayout>} />

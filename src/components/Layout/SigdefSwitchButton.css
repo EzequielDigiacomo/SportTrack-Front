@@ -1,0 +1,59 @@
+.sigdef-switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.45rem 0.15rem 0.2rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--color-text-primary, #e2e8f0);
+    cursor: pointer;
+}
+
+.sigdef-switch-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.sigdef-switch-btn:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.sigdef-switch-img {
+    height: 32px;
+    width: auto;
+    object-fit: contain;
+    display: block;
+}
+
+.sigdef-switch-label {
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+}
+
+.sigdef-switch-btn.is-compact {
+    padding: 0.1rem;
+}
+
+.sigdef-switch-btn.is-compact .sigdef-switch-img {
+    height: 28px;
+}
+
+.navbar-brand-pair {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+@media (max-width: 768px) {
+    .navbar-brand-pair .sigdef-switch-label {
+        display: none;
+    }
+
+    .sigdef-switch-img {
+        height: 28px;
+    }
+}

@@ -7,6 +7,11 @@ const AuthService = {
         return response.data;
     },
 
+    exchangeHandoff: async (code) => {
+        const response = await api.post('/auth/handoff/exchange', { code });
+        return response.data;
+    },
+
     register: async (userData) => {
         const clubId = userData.clubId != null && userData.clubId !== ''
             ? parseInt(userData.clubId, 10)

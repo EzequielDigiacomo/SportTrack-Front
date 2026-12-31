@@ -46,8 +46,11 @@ api.interceptors.response.use(
 
         // Manejar 401 No autorizado (Sesión expirada)
         if (error.response?.status === 401) {
-            localStorage.removeItem(STORAGE_KEYS.USER_DATA);
-            localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+            const url = originalRequest?.url || '';
+            if (!url.includes('/auth/handoff')) {
+                localStorage.removeItem(STORAGE_KEYS.USER_DATA);
+                localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+            }
             return Promise.reject(error);
         }
 
