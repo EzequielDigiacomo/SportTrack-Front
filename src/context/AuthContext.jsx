@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { STORAGE_KEYS } from '../utils/constants';
-import { normalizeAuthUser } from '../utils/authHelpers';
+import { getStoredAuthToken, normalizeAuthUser } from '../utils/authHelpers';
 import { extractPlanFromUser } from '../utils/planHelpers';
 import AuthService from '../services/AuthService';
 import timingSignalRService from '../services/TimingSignalRService';
@@ -20,7 +20,19 @@ export const AuthProvider = ({ children }) => {
                 setUser(normalized);
                 localStorage.setItem(STORAGE_KEYS.USER_DATA, JSON.stringify(normalized));
             } catch (e) {
-                // Si falla (401), limpiamos cualquier rastro local
+                // Si el SSO guardó un token mientras /auth/me fallaba, no pisar esa sesión.
+                const token = getStoredAuthToken();
+                if (token) {
+                    try {
+                        const userData = await AuthService.validateSession();
+                        const normalized = normalizeUser(userData);
+                        setUser(normalized);
+                        localStorage.setItem(STORAGE_KEYS.USER_DATA, JSON.stringify(normalized));
+                        return;
+                    } catch {
+                        /* la sesión nueva tampoco es válida */
+                    }
+                }
                 setUser(null);
                 localStorage.removeItem(STORAGE_KEYS.USER_DATA);
                 localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);

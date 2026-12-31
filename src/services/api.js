@@ -47,9 +47,15 @@ api.interceptors.response.use(
         // Manejar 401 No autorizado (Sesión expirada)
         if (error.response?.status === 401) {
             const url = originalRequest?.url || '';
-            if (!url.includes('/auth/handoff')) {
-                localStorage.removeItem(STORAGE_KEYS.USER_DATA);
-                localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+            if (!url.includes('/auth/handoff') && !url.includes('/auth/login')) {
+                const sentAuth = originalRequest?.headers?.Authorization || originalRequest?.headers?.authorization || '';
+                const sentToken = String(sentAuth).replace(/^Bearer\s+/i, '');
+                const currentToken = getStoredAuthToken();
+                // Un 401 de arranque sin token no debe borrar un ingreso SSO que terminó mientras /auth/me estaba en vuelo.
+                if (!currentToken || (sentToken && sentToken === currentToken)) {
+                    localStorage.removeItem(STORAGE_KEYS.USER_DATA);
+                    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN);
+                }
             }
             return Promise.reject(error);
         }

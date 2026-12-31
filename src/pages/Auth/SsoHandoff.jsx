@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import AuthService from '../../services/AuthService';
@@ -9,8 +9,11 @@ const SsoHandoff = () => {
     const navigate = useNavigate();
     const { login } = useAuth();
     const [error, setError] = useState('');
+    const startedRef = useRef(false);
 
     useEffect(() => {
+        if (startedRef.current) return;
+        startedRef.current = true;
         let cancelled = false;
         const code = (searchParams.get('code') || '').trim();
 
