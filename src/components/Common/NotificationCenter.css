@@ -242,6 +242,17 @@
         right: max(68px, calc(env(safe-area-inset-right, 0px) + 56px));
     }
 
+    .app-shell:has(.admin-layout.nav-mode-bar) .notification-center-container.in-admin-shell {
+        top: auto;
+        bottom: max(1.25rem, env(safe-area-inset-bottom, 0px));
+        right: max(12px, env(safe-area-inset-right, 0px));
+    }
+
+    .app-shell:has(.admin-sidebar.open) .notification-center-container.in-admin-shell {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
     .notification-center-container.in-main-layout {
         top: max(64px, calc(env(safe-area-inset-top, 0px) + 56px));
         right: max(12px, env(safe-area-inset-right, 0px));
@@ -265,6 +276,11 @@
         left: max(12px, env(safe-area-inset-left, 0px));
         width: auto;
         max-height: min(400px, calc(100vh - 88px));
+    }
+
+    .app-shell:has(.admin-layout.nav-mode-bar) .notification-center-container.in-admin-shell .notification-panel {
+        top: auto;
+        bottom: max(76px, calc(env(safe-area-inset-bottom, 0px) + 64px));
     }
 
     .notification-center-container.in-main-layout .notification-panel {

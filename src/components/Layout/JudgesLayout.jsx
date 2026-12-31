@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import AdminSidebar from './AdminSidebar';
+import AdminNavbar from './AdminNavbar';
 import ThemeToggle from '../Common/ThemeToggle';
 import useUnreadMessages from '../../hooks/useUnreadMessages';
 import { filterAdminNavItems } from '../../config/adminNavItems';
@@ -11,10 +12,11 @@ import {
     Menu,
     ShieldCheck
 } from 'lucide-react';
-import logo from '../../assets/logo-sporttrack.png';
+import logo from '../../assets/logo-sporttrack-mark.png';
 import '../../pages/Super/AdminDashboard.css';
 import '../../pages/Judges/Judges.css';
 import { STORAGE_KEYS } from '../../utils/constants';
+import { NAV_LAYOUT_NAVBAR, readNavLayout, saveNavLayout } from '../../utils/navLayout';
 
 const readSidebarPinned = () => {
     try {
@@ -39,6 +41,7 @@ const JudgesLayout = ({ children }) => {
         () => typeof window !== 'undefined' && window.innerWidth <= 768
     );
     const [sidebarPinned, setSidebarPinned] = useState(readSidebarPinned);
+    const [navLayout, setNavLayout] = useState(readNavLayout);
     const isSidebarFixed = (isSuper || sidebarPinned) && !isMobile;
     const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
         const mobile = typeof window !== 'undefined' && window.innerWidth <= 768;
@@ -61,12 +64,18 @@ const JudgesLayout = ({ children }) => {
         location.pathname.includes('juez-control') ||
         location.pathname.includes('carga-manual') ||
         location.pathname.includes('control-tecnico');
+    const useTopNav = canSeeSidebar && !isControlOrManual && navLayout === NAV_LAYOUT_NAVBAR;
 
     const handleMouseLeave = () => {
         if (isSidebarFixed) return;
         if (window.innerWidth > 768) {
             timeoutRef.current = setTimeout(() => setIsSidebarOpen(false), 800);
         }
+    };
+
+    const handleNavLayoutChange = (next) => {
+        setNavLayout(next);
+        saveNavLayout(next);
     };
 
     const handleTogglePin = () => {
@@ -195,8 +204,18 @@ const JudgesLayout = ({ children }) => {
     );
 
     return (
-        <div className={`admin-layout ${!isSidebarOpen && !isSidebarFixed ? 'sidebar-collapsed' : ''} ${isSidebarFixed ? 'sidebar-fixed' : ''} ${!canSeeSidebar ? 'no-sidebar' : ''}`}>
-            {canSeeSidebar && (
+        <div className={`admin-layout ${useTopNav ? 'nav-mode-bar' : ''} ${!isSidebarOpen && !isSidebarFixed ? 'sidebar-collapsed' : ''} ${isSidebarFixed ? 'sidebar-fixed' : ''} ${!canSeeSidebar ? 'no-sidebar' : ''}`}>
+            {useTopNav && (
+                <AdminNavbar
+                    navItems={filteredNavItems}
+                    user={user}
+                    logo={logo}
+                    onLogout={handleLogout}
+                    navLayout={navLayout}
+                    onNavLayoutChange={handleNavLayoutChange}
+                />
+            )}
+            {canSeeSidebar && !useTopNav && (
                 <>
                     {!isSidebarFixed && (
                         <div
@@ -238,6 +257,8 @@ const JudgesLayout = ({ children }) => {
                         showPinToggle={!isSuper}
                         sidebarPinned={sidebarPinned}
                         onTogglePin={handleTogglePin}
+                        navLayout={navLayout}
+                        onNavLayoutChange={handleNavLayoutChange}
                     />
 
                     {isSidebarOpen && !isSidebarFixed && <div className="sidebar-overlay" onClick={closeSidebar} />}
@@ -275,7 +296,7 @@ const JudgesLayout = ({ children }) => {
                 </header>
             ) : null}
 
-            <main className="admin-main" style={!isAdmin ? { marginLeft: 0, width: '100%' } : {}}>
+            <main className="admin-main" style={!isAdmin || useTopNav ? { marginLeft: 0, width: '100%', maxWidth: '100%' } : {}}>
                 {isControlOrManual ? (
                     controlNavbar
                 ) : (

@@ -1,19 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import AuthService from '../../services/AuthService';
 import { getDashboardPathForRole, getUserRole } from '../../utils/authHelpers';
+
+// El código es de un solo uso. En desarrollo React remonta el efecto: reutilizar la misma promesa evita canjearlo dos veces.
+let pendingExchange = null;
+const exchangeHandoffOnce = (code) => {
+    if (!pendingExchange || pendingExchange.code !== code) {
+        pendingExchange = { code, promise: AuthService.exchangeHandoff(code) };
+    }
+    return pendingExchange.promise;
+};
 
 const SsoHandoff = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const { login } = useAuth();
     const [error, setError] = useState('');
-    const startedRef = useRef(false);
 
     useEffect(() => {
-        if (startedRef.current) return;
-        startedRef.current = true;
         let cancelled = false;
         const code = (searchParams.get('code') || '').trim();
 
@@ -24,7 +30,7 @@ const SsoHandoff = () => {
             }
 
             try {
-                const data = await AuthService.exchangeHandoff(code);
+                const data = await exchangeHandoffOnce(code);
                 if (cancelled) return;
                 const token = data.token || data.Token;
                 login(data, token);

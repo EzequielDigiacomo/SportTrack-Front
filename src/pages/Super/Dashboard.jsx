@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Routes, Route, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import AdminSidebar from '../../components/Layout/AdminSidebar';
+import AdminNavbar from '../../components/Layout/AdminNavbar';
 import ThemeToggle from '../../components/Common/ThemeToggle';
 import AdminHome from './AdminHome';
 import GestionEventosSection from '../../components/SharedSections/GestionEventosSection';
@@ -24,8 +25,9 @@ import AudiencePeaksSection from './sections/AudiencePeaksSection';
 import useUnreadMessages from '../../hooks/useUnreadMessages';
 import { filterAdminNavItems } from '../../config/adminNavItems';
 import { STORAGE_KEYS } from '../../utils/constants';
+import { NAV_LAYOUT_NAVBAR, readNavLayout, saveNavLayout } from '../../utils/navLayout';
 import { LogOut, Menu } from 'lucide-react';
-import logo from '../../assets/logo-sporttrack.png';
+import logo from '../../assets/logo-sporttrack-mark.png';
 import './AdminDashboard.css';
 import RegistroInscripcionesSection from '../ClubAdmin/sections/RegistroInscripcionesSection';
 
@@ -47,6 +49,8 @@ const SuperDashboard = () => {
         () => typeof window !== 'undefined' && window.innerWidth <= 768
     );
     const [sidebarPinned, setSidebarPinned] = useState(readSidebarPinned);
+    const [navLayout, setNavLayout] = useState(readNavLayout);
+    const useTopNav = navLayout === NAV_LAYOUT_NAVBAR;
     const isSidebarFixed = (isSuper || sidebarPinned) && !isMobile;
     const [isSidebarOpen, setIsSidebarOpen] = useState(
         () => {
@@ -79,6 +83,11 @@ const SuperDashboard = () => {
         if (window.innerWidth > 768) {
             timeoutRef.current = setTimeout(() => setIsSidebarOpen(false), 800);
         }
+    };
+
+    const handleNavLayoutChange = (next) => {
+        setNavLayout(next);
+        saveNavLayout(next);
     };
 
     const handleTogglePin = () => {
@@ -124,9 +133,19 @@ const SuperDashboard = () => {
     }, [isSuper]);
 
     return (
-        <div className={`admin-layout ${!isSidebarOpen && !isSidebarFixed ? 'sidebar-collapsed' : ''} ${isSidebarFixed ? 'sidebar-fixed' : ''}`}>
+        <div className={`admin-layout ${useTopNav ? 'nav-mode-bar' : ''} ${!isSidebarOpen && !isSidebarFixed ? 'sidebar-collapsed' : ''} ${isSidebarFixed ? 'sidebar-fixed' : ''}`}>
+            {useTopNav && (
+                <AdminNavbar
+                    navItems={filteredNavItems}
+                    user={user}
+                    logo={logo}
+                    onLogout={handleLogout}
+                    navLayout={navLayout}
+                    onNavLayoutChange={handleNavLayoutChange}
+                />
+            )}
             {/* Edge Sensor for Sidebar */}
-            {!isSidebarFixed && (
+            {!useTopNav && !isSidebarFixed && (
                 <div 
                     className="sidebar-edge-sensor" 
                     onMouseEnter={handleMouseEnter}
@@ -134,7 +153,7 @@ const SuperDashboard = () => {
                 />
             )}
 
-            {(isMobile || !isSidebarFixed) && (
+            {!useTopNav && (isMobile || !isSidebarFixed) && (
                 <button
                     type="button"
                     className={`sidebar-trigger-favicon glass-effect ${isSidebarOpen ? 'active' : ''}`}
@@ -147,7 +166,7 @@ const SuperDashboard = () => {
             )}
 
             {/* Quick Actions (Top Right) — solo cuando el sidebar no está fijado (logout ya está en el menú lateral) */}
-            {!isSidebarFixed && (
+            {!useTopNav && !isSidebarFixed && (
                 <div className={`top-right-actions ${isSidebarOpen ? 'active' : ''}`}>
                     <button type="button" className="super-quick-logout" onClick={handleLogout} title="Cerrar Sesión" aria-label="Cerrar Sesión">
                         <LogOut size={22} strokeWidth={2.25} />
@@ -156,22 +175,26 @@ const SuperDashboard = () => {
             )}
 
             {/* Mobile Overlay — después del sidebar para no interferir con el drawer */}
-            <AdminSidebar 
-                isOpen={isSidebarOpen || isSidebarFixed}
-                user={user}
-                logo={logo}
-                navItems={filteredNavItems}
-                onMouseEnter={handleMouseEnter}
-                onMouseLeave={handleMouseLeave}
-                onClose={closeSidebar}
-                onLogout={handleLogout}
-                onNavClick={handleNavClick}
-                showPinToggle={!isSuper}
-                sidebarPinned={sidebarPinned}
-                onTogglePin={handleTogglePin}
-            />
+            {!useTopNav && (
+                <AdminSidebar 
+                    isOpen={isSidebarOpen || isSidebarFixed}
+                    user={user}
+                    logo={logo}
+                    navItems={filteredNavItems}
+                    onMouseEnter={handleMouseEnter}
+                    onMouseLeave={handleMouseLeave}
+                    onClose={closeSidebar}
+                    onLogout={handleLogout}
+                    onNavClick={handleNavClick}
+                    showPinToggle={!isSuper}
+                    sidebarPinned={sidebarPinned}
+                    onTogglePin={handleTogglePin}
+                    navLayout={navLayout}
+                    onNavLayoutChange={handleNavLayoutChange}
+                />
+            )}
 
-            {isSidebarOpen && !isSidebarFixed && (
+            {!useTopNav && isSidebarOpen && !isSidebarFixed && (
                 <div className="sidebar-overlay" onClick={() => setIsSidebarOpen(false)} />
             )}
 

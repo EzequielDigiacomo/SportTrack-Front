@@ -117,5 +117,6 @@ export const STORAGE_KEYS = {
     USER_DATA: 'sporttrack_user_data',
     THEME: 'sporttrack_theme',
     SIDEBAR_PINNED: 'sporttrack_sidebar_pinned',
+    NAV_LAYOUT: 'sporttrack_nav_layout',
     PENDING_AUDIT_ACTIONS: 'sporttrack_pending_audit_actions',
 }

@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { LogOut, X, Pin, PinOff } from 'lucide-react';
 import ThemeToggle from '../Common/ThemeToggle';
 import SigdefSwitchButton from './SigdefSwitchButton';
+import NavLayoutToggle from './NavLayoutToggle';
 
 const getRoleLabel = (user) => {
     if (user?.rol === 'SuperAdmin') return 'Super Administrador';
@@ -26,6 +27,8 @@ const AdminSidebar = ({
     showPinToggle = false,
     sidebarPinned = false,
     onTogglePin,
+    navLayout,
+    onNavLayoutChange,
 }) => {
     const location = useLocation();
     const adminBase = location.pathname.startsWith('/admin') ? '/admin' : '/super';
@@ -49,6 +52,7 @@ const AdminSidebar = ({
                     <SigdefSwitchButton compact />
                 </div>
                 <div className="sidebar-header-actions">
+                    <NavLayoutToggle layout={navLayout} onChange={onNavLayoutChange} />
                     {showPinToggle && (
                         <button
                             type="button"

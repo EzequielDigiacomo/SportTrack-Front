@@ -100,6 +100,24 @@
     color: var(--color-primary-light);
 }
 
+/* El menú lateral es fijo a toda la altura: el pie arranca a su derecha y no queda tapado. */
+@media (min-width: 769px) {
+    .app-shell:has(.admin-layout.sidebar-fixed:not(.no-sidebar):not(.nav-mode-bar)) .app-footer,
+    .app-shell:has(.admin-layout:not(.sidebar-collapsed):not(.no-sidebar):not(.nav-mode-bar)) .app-footer {
+        margin-left: 260px;
+        width: calc(100% - 260px);
+        box-sizing: border-box;
+    }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+    .app-shell:has(.admin-layout.sidebar-fixed:not(.no-sidebar):not(.nav-mode-bar)) .app-footer,
+    .app-shell:has(.admin-layout:not(.sidebar-collapsed):not(.no-sidebar):not(.nav-mode-bar)) .app-footer {
+        margin-left: 220px;
+        width: calc(100% - 220px);
+    }
+}
+
 @media (min-width: 769px) {
     .app-footer {
         padding: 1rem 2rem calc(1rem + env(safe-area-inset-bottom, 0px));
