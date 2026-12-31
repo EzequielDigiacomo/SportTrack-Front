@@ -7,7 +7,7 @@ import NavLayoutToggle from './NavLayoutToggle';
 import logoSportTrackMark from '../../assets/logo-sporttrack-mark.png';
 import './AdminNavbar.css';
 
-const AdminNavbar = ({ navItems, user, logo, onLogout, navLayout, onNavLayoutChange }) => {
+const AdminNavbar = ({ navItems, user, onLogout, navLayout, onNavLayoutChange }) => {
     const location = useLocation();
     const [menuOpen, setMenuOpen] = useState(false);
     const adminBase = location.pathname.startsWith('/admin') ? '/admin' : '/super';
